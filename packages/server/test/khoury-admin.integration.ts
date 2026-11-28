@@ -7,12 +7,11 @@ import { AddressInfo } from 'net';
 import * as path from 'path';
 import { DataSource } from 'typeorm';
 import { CourseModel } from '../src/course/course.entity';
-import { CourseModule } from '../src/course/course.module';
 import { KhouryAdminModule } from '../src/khoury-admin/khoury-admin.module';
+import { RedisModule, RedisService } from '../src/redis/redis.module';
 import { KhouryAdminSyncService } from '../src/khoury-admin/khoury-admin-sync.service';
 import { KhouryAdminClient } from '../src/khoury-admin/khoury-admin.client';
 import { LoginCourseService } from '../src/login/login-course.service';
-import { RedisModule, RedisService } from '../src/redis/redis.module';
 import { CourseSectionMappingModel } from '../src/login/course-section-mapping.entity';
 import { UserCourseModel } from '../src/profile/user-course.entity';
 import { UserModel } from '../src/profile/user.entity';
@@ -21,6 +20,9 @@ import {
   UserCourseFactory,
   UserFactory,
 } from './util/factories';
+import { CourseModule } from '../src/course/course.module';
+import { ProfSectionGroupsModel } from '../src/login/prof-section-groups.entity';
+import { SemesterFactory } from './util/factories';
 import {
   setupIntegrationTest,
   TestConfigModule,
@@ -50,9 +52,9 @@ describe('Khoury Admin roster sync (stub)', () => {
     const module = await Test.createTestingModule({
       imports: [
         KhouryAdminModule,
+        RedisModule,
         TestTypeOrmModule,
         TestConfigModule,
-        RedisModule,
       ],
     }).compile();
     service = module.get(KhouryAdminSyncService);
@@ -138,6 +140,83 @@ describe('Khoury Admin roster sync (stub)', () => {
       message: "Couldn't reach Khoury Admin, kept the current roster",
     });
     expect(await UserCourseModel.count()).toBe(1);
+  });
+});
+
+// NOTE: registration with the real sync service (the shared test setup mocks it) against the stub
+describe('POST /courses/register_courses with roster pull (stub)', () => {
+  const supertest = setupIntegrationTest(CourseModule, (t) =>
+    t.overrideProvider(KhouryAdminSyncService).useClass(
+      // NOTE: sign-in sync stays a no-op; only syncRoster is real
+      class extends KhouryAdminSyncService {
+        syncIfDue = () => Promise.resolve();
+      },
+    ),
+  );
+  let stub: Server;
+
+  beforeAll(async () => {
+    stub = createStubServer(dataDir, {});
+    await new Promise<void>((r) => stub.listen(0, '127.0.0.1', r));
+    process.env.KHOURY_ADMIN_URL = `http://127.0.0.1:${
+      (stub.address() as AddressInfo).port
+    }`;
+  });
+  afterAll(async () => {
+    await new Promise((r) => stub.close(r));
+  });
+
+  it('gives the professor exactly one membership and enrolls the existing student', async () => {
+    const li = await UserFactory.create({
+      email: 'li.edwa@northeastern.edu',
+      nuid: '000000008',
+      keycloakSub: 'sub-li',
+    });
+    const liu = await UserFactory.create({
+      email: 'liu.sta@northeastern.edu',
+      nuid: '000000004',
+      keycloakSub: 'sub-liu',
+    });
+    await SemesterFactory.create({ season: 'Fall', year: 2026 });
+    await ProfSectionGroupsModel.create({
+      profId: li.id,
+      sectionGroups: [
+        {
+          id: 'sg_120271000000000001',
+          name: 'CS 2500 Fundies 1',
+          semester: '202710',
+          crns: [10234, 10235],
+        },
+      ],
+    }).save();
+
+    await supertest({ userId: li.id })
+      .post('/courses/register_courses')
+      .send([
+        {
+          sectionGroupName: 'CS 2500 Fundies 1',
+          name: 'CS 2500 Fundies 1',
+          iCalURL: 'https://example.com/a.ics',
+          coordinator_email: 'li.edwa@northeastern.edu',
+          timezone: 'America/New_York',
+        },
+      ])
+      .expect(201);
+
+    const course = await CourseModel.findOneByOrFail({
+      khourySectionGroupId: 'sg_120271000000000001',
+    });
+    expect(
+      await UserCourseModel.countBy({ courseId: course.id, userId: li.id }),
+    ).toBe(1);
+    expect(
+      (
+        await UserCourseModel.findOneByOrFail({
+          courseId: course.id,
+          userId: liu.id,
+        })
+      ).role,
+    ).toBe(Role.STUDENT);
   });
 });
 

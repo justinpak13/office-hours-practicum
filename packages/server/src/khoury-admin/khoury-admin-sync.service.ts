@@ -1,7 +1,8 @@
 import { RefreshRosterResponse, Role } from '@koh/common';
 import { ConsoleLogger, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DataSource, EntityManager, In } from 'typeorm';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { DataSource, EntityManager, In, IsNull, Not } from 'typeorm';
 import { CourseModel } from '../course/course.entity';
 import { CourseSectionMappingModel } from '../login/course-section-mapping.entity';
 import { LoginCourseService } from '../login/login-course.service';
@@ -77,7 +78,7 @@ export class KhouryAdminSyncService {
     private config: ConfigService,
     private loginCourse: LoginCourseService,
     private dataSource: DataSource,
-    private redis: RedisService,
+    private redisService: RedisService,
   ) {}
 
   // Runs the sync for a user at most once per 24h. The conditional UPDATE both checks the gate and claims the run, so concurrent requests can't both sync.
@@ -618,7 +619,7 @@ export class KhouryAdminSyncService {
     const course = await CourseModel.findOneBy({ id: courseId });
     if (!course?.khourySectionGroupId)
       return { status: 'failed', message: NOT_LINKED };
-    const db = this.redis.getClient('db');
+    const db = this.redisService.getClient('db');
     const key = `koh:refresh:${courseId}`;
     try {
       if ((await db.set(key, '1', 'PX', 60_000, 'NX')) !== 'OK')
@@ -645,7 +646,7 @@ export class KhouryAdminSyncService {
 
   // Tests: deletes every refresh stamp (only keys under koh:refresh:, never a flush of the shared Redis)
   async resetRateLimit(): Promise<void> {
-    const db = this.redis.getClient('db');
+    const db = this.redisService.getClient('db');
     const keys: string[] = [];
     let cursor = '0';
     do {
@@ -654,5 +655,50 @@ export class KhouryAdminSyncService {
       cursor = next;
     } while (cursor !== '0');
     if (keys.length) await db.del(...keys);
+  }
+
+  // NOTE: daily always; add/drop-daily vs weekly switch later
+  // NOTE: sequential on purpose; one course's throw or failed/skipped result is logged and the loop goes on
+  // NOTE: the Redis lock makes pm2 cluster instances run this once; the 30 min TTL is far longer than one run, and a crashed holder frees it by expiry
+  @Cron(CronExpression.EVERY_DAY_AT_4AM)
+  async syncAllRosters(): Promise<void> {
+    try {
+      await this.redisService.withLock(
+        'locks:syncAllRosters',
+        30 * 60_000,
+        async () => {
+          const ids = (
+            await CourseModel.find({
+              select: { id: true },
+              where: { enabled: true, khourySectionGroupId: Not(IsNull()) },
+              order: { id: 'ASC' },
+            })
+          ).map((c) => c.id);
+          for (const id of ids) {
+            try {
+              // NOTE: reloaded so a course re-linked or disabled mid-run uses its current state
+              const course = await CourseModel.findOneBy({
+                id,
+                enabled: true,
+                khourySectionGroupId: Not(IsNull()),
+              });
+              if (!course) continue;
+              const r = await this.syncRoster(course);
+              if (r.status !== 'updated' && r.status !== 'unchanged')
+                this.logger.warn(
+                  `Roster sync for course ${id}: ${r.status}, ${r.message}`,
+                );
+            } catch (e) {
+              // NOTE: describeError, never the raw error: a QueryFailedError carries query parameters (emails, NUIDs)
+              this.logger.error(
+                `Roster sync for course ${id} threw: ${describeError(e)}`,
+              );
+            }
+          }
+        },
+      );
+    } catch (e) {
+      this.logger.error(`Roster sync job failed: ${describeError(e)}`);
+    }
   }
 }
