@@ -551,6 +551,29 @@ describe('KhouryAdminSyncService', () => {
         ).toBe(sg1);
       });
 
+      it('an unexpected C error rejects the pre-pass: nothing linked, sections row kept, claim released', async () => {
+        const course = await mapped({ khourySectionGroupId: sg2 });
+        const u = await UserFactory.create({
+          nuid: NUID,
+          email: 'p@northeastern.edu',
+        });
+        client.getSectionGroups.mockResolvedValue(groups(sg1));
+        client.getRoster.mockRejectedValue(new Error('bug'));
+        await expect(service.syncIfDue(u)).rejects.toMatchObject({
+          message: 'Khoury Admin A failed',
+          cause: { message: 'bug' },
+        });
+        expect(
+          (await CourseModel.findOneBy({ id: course.id })).khourySectionGroupId,
+        ).toBe(sg2);
+        expect(
+          await ProfSectionGroupsModel.findOneBy({ profId: u.id }),
+        ).not.toBeNull();
+        const stamp = (await UserModel.findOneByOrFail({ id: u.id }))
+          .lastKhourySyncAt;
+        expect(Date.now() - stamp.getTime()).toBeGreaterThan(23 * 3600_000);
+      });
+
       it('first link (null id) never calls C', async () => {
         await run(null, sg1);
         expect(client.getRoster).not.toHaveBeenCalled();
