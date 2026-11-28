@@ -6,6 +6,7 @@ import * as path from 'path';
 import { DataSource } from 'typeorm';
 import { CourseModel } from '../src/course/course.entity';
 import { KhouryAdminModule } from '../src/khoury-admin/khoury-admin.module';
+import { RedisModule } from '../src/redis/redis.module';
 import { KhouryAdminSyncService } from '../src/khoury-admin/khoury-admin-sync.service';
 import { CourseSectionMappingModel } from '../src/login/course-section-mapping.entity';
 import { UserCourseModel } from '../src/profile/user-course.entity';
@@ -34,7 +35,12 @@ describe('Khoury Admin roster sync (stub)', () => {
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
-      imports: [KhouryAdminModule, TestTypeOrmModule, TestConfigModule],
+      imports: [
+        KhouryAdminModule,
+        RedisModule,
+        TestTypeOrmModule,
+        TestConfigModule,
+      ],
     }).compile();
     service = module.get(KhouryAdminSyncService);
     conn = module.get(DataSource);

@@ -23,12 +23,14 @@ import {
   khouryRoleToRole,
   normalizeEmail,
 } from './khoury-admin-sync.service';
+import { RedisService } from '../redis/redis.module';
 import { KhouryAdminClient } from './khoury-admin.client';
 import { KhouryAdminError } from './khoury-admin.types';
 
 describe('KhouryAdminSyncService', () => {
   let service: KhouryAdminSyncService;
   let conn: DataSource;
+  const redis = { withLock: jest.fn() };
   const client = {
     getSectionGroups: jest.fn(),
     getCourses: jest.fn(),
@@ -45,6 +47,7 @@ describe('KhouryAdminSyncService', () => {
         LoginCourseService,
         ConfigService,
         { provide: KhouryAdminClient, useValue: client },
+        { provide: RedisService, useValue: redis },
       ],
     }).compile();
     service = module.get(KhouryAdminSyncService);
@@ -62,6 +65,9 @@ describe('KhouryAdminSyncService', () => {
       .spyOn((service as any).logger, 'warn')
       .mockImplementation(() => undefined);
     await conn.synchronize(true);
+    redis.withLock
+      .mockReset()
+      .mockImplementation((_k, _t, work) => work().then(() => true));
     client.getSectionGroups.mockReset().mockResolvedValue({
       semester: sem,
       section_groups: [],
@@ -1920,6 +1926,104 @@ describe('KhouryAdminSyncService', () => {
       ]);
       expect(await crns(course)).toEqual([]);
       expect(await stamp(course)).toBeNull();
+    });
+  });
+
+  describe('syncAllRosters', () => {
+    const link = (n: number, extra = {}) =>
+      CourseFactory.create({
+        enabled: true,
+        khourySectionGroupId: `sg_12027100000000000${n}`,
+        ...extra,
+      });
+
+    it('syncs only enabled linked courses and survives every kind of failure', async () => {
+      // NOTE: the factory ignores `id`, so ids are rewritten after creation: creation order is the reverse of id order, and only ORDER BY id puts them right
+      const mk = async (n: number, id: number, extra = {}) => {
+        const course = await link(n, extra);
+        await CourseModel.update(course.id, { id });
+        course.id = id;
+        return course;
+      };
+      const d = await mk(6, 1060);
+      await mk(3, 1030, { enabled: false });
+      const b = await mk(4, 1020);
+      await mk(2, 1025, { khourySectionGroupId: null });
+      const c = await mk(5, 1040);
+      const a = await mk(1, 1010);
+      const spy = jest
+        .spyOn(service, 'syncRoster')
+        .mockRejectedValueOnce(new Error('boom'))
+        .mockResolvedValueOnce({ status: 'failed', message: 'nope' })
+        .mockRejectedValueOnce('str' as any)
+        .mockResolvedValueOnce({ status: 'skipped', message: 'brake' });
+      const info = jest
+        .spyOn((service as any).logger, 'log')
+        .mockImplementation(() => undefined);
+
+      await service.syncAllRosters();
+
+      expect(spy.mock.calls.map(([x]) => x.id)).toEqual([
+        a.id,
+        b.id,
+        c.id,
+        d.id,
+      ]);
+      // one string argument each, never the raw error
+      expect(error.mock.calls.map((x) => x.length)).toEqual([1, 1]);
+      expect(error.mock.calls[0][0]).toContain('boom');
+      expect(error.mock.calls[1][0]).toContain('str');
+      expect(warn).toHaveBeenCalledTimes(2);
+      expect(warn.mock.calls[0][0]).toContain('failed');
+      expect(warn.mock.calls[1][0]).toContain('skipped');
+      expect(info).not.toHaveBeenCalled();
+    });
+
+    it('reloads each course: a re-linked one uses its new group id, an unlinked one is skipped', async () => {
+      const a = await link(1);
+      const b = await link(2);
+      const c = await link(3);
+      const spy = jest
+        .spyOn(service, 'syncRoster')
+        .mockImplementation(async (course) => {
+          // while a runs, re-link b and unlink c
+          if (course.id === a.id) {
+            await CourseModel.update(b.id, {
+              khourySectionGroupId: 'sg_120271000000000099',
+            });
+            await CourseModel.update(c.id, { khourySectionGroupId: null });
+          }
+          return { status: 'unchanged', message: '' };
+        });
+      await service.syncAllRosters();
+      expect(spy.mock.calls.map(([x]) => x.id)).toEqual([a.id, b.id]);
+      expect(spy.mock.calls[1][0].khourySectionGroupId).toBe(
+        'sg_120271000000000099',
+      );
+    });
+
+    it('logs one string and resolves when the lock call rejects', async () => {
+      await link(1);
+      redis.withLock.mockRejectedValue(new Error('redis down'));
+      const spy = jest.spyOn(service, 'syncRoster');
+      await expect(service.syncAllRosters()).resolves.toBeUndefined();
+      expect(error).toHaveBeenCalledTimes(1);
+      expect(error.mock.calls[0]).toHaveLength(1);
+      expect(error.mock.calls[0][0]).toContain('redis down');
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    it('does nothing when the lock is held elsewhere', async () => {
+      await link(1);
+      redis.withLock.mockResolvedValue(false);
+      const spy = jest.spyOn(service, 'syncRoster');
+      await service.syncAllRosters();
+      expect(redis.withLock).toHaveBeenCalledWith(
+        'locks:syncAllRosters',
+        expect.any(Number),
+        expect.any(Function),
+      );
+      expect(spy).not.toHaveBeenCalled();
     });
   });
 });

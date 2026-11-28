@@ -1,7 +1,8 @@
 import { RefreshRosterResponse, Role } from '@koh/common';
 import { ConsoleLogger, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DataSource, EntityManager, In } from 'typeorm';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { DataSource, EntityManager, In, IsNull, Not } from 'typeorm';
 import { CourseModel } from '../course/course.entity';
 import { CourseSectionMappingModel } from '../login/course-section-mapping.entity';
 import { LoginCourseService } from '../login/login-course.service';
@@ -9,6 +10,7 @@ import { ProfSectionGroupsModel } from '../login/prof-section-groups.entity';
 import { UserCourseModel } from '../profile/user-course.entity';
 import { QuestionGroupModel } from '../question/question-group.entity';
 import { UserModel } from '../profile/user.entity';
+import { RedisService } from '../redis/redis.module';
 import { KhouryAdminClient } from './khoury-admin.client';
 import { KhouryAdminError, RosterResponse } from './khoury-admin.types';
 
@@ -73,6 +75,7 @@ export class KhouryAdminSyncService {
     private config: ConfigService,
     private loginCourse: LoginCourseService,
     private dataSource: DataSource,
+    private redisService: RedisService,
   ) {}
 
   // Runs the sync for a user at most once per 24h. The conditional UPDATE both checks the gate and claims the run, so concurrent requests can't both sync.
@@ -610,5 +613,50 @@ export class KhouryAdminSyncService {
     if (!(e instanceof KhouryAdminError)) return true;
     this.logger.warn(`Khoury Admin ${which} failed: ${e.message}`);
     return false;
+  }
+
+  // NOTE: daily always; add/drop-daily vs weekly switch later
+  // NOTE: sequential on purpose; one course's throw or failed/skipped result is logged and the loop goes on
+  // NOTE: the Redis lock makes pm2 cluster instances run this once; the 30 min TTL is far longer than one run, and a crashed holder frees it by expiry
+  @Cron(CronExpression.EVERY_DAY_AT_4AM)
+  async syncAllRosters(): Promise<void> {
+    try {
+      await this.redisService.withLock(
+        'locks:syncAllRosters',
+        30 * 60_000,
+        async () => {
+          const ids = (
+            await CourseModel.find({
+              select: { id: true },
+              where: { enabled: true, khourySectionGroupId: Not(IsNull()) },
+              order: { id: 'ASC' },
+            })
+          ).map((c) => c.id);
+          for (const id of ids) {
+            try {
+              // NOTE: reloaded so a course re-linked or disabled mid-run uses its current state
+              const course = await CourseModel.findOneBy({
+                id,
+                enabled: true,
+                khourySectionGroupId: Not(IsNull()),
+              });
+              if (!course) continue;
+              const r = await this.syncRoster(course);
+              if (r.status !== 'updated' && r.status !== 'unchanged')
+                this.logger.warn(
+                  `Roster sync for course ${id}: ${r.status}, ${r.message}`,
+                );
+            } catch (e) {
+              // NOTE: describeError, never the raw error: a QueryFailedError carries query parameters (emails, NUIDs)
+              this.logger.error(
+                `Roster sync for course ${id} threw: ${describeError(e)}`,
+              );
+            }
+          }
+        },
+      );
+    } catch (e) {
+      this.logger.error(`Roster sync job failed: ${describeError(e)}`);
+    }
   }
 }
