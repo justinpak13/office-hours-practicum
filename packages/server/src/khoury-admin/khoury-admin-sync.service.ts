@@ -1,14 +1,16 @@
-import { Role } from '@koh/common';
+import { RefreshRosterResponse, Role } from '@koh/common';
 import { ConsoleLogger, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DataSource, EntityManager } from 'typeorm';
+import { DataSource, EntityManager, In } from 'typeorm';
 import { CourseModel } from '../course/course.entity';
+import { CourseSectionMappingModel } from '../login/course-section-mapping.entity';
 import { LoginCourseService } from '../login/login-course.service';
 import { ProfSectionGroupsModel } from '../login/prof-section-groups.entity';
 import { UserCourseModel } from '../profile/user-course.entity';
+import { QuestionGroupModel } from '../question/question-group.entity';
 import { UserModel } from '../profile/user.entity';
 import { KhouryAdminClient } from './khoury-admin.client';
-import { KhouryAdminError } from './khoury-admin.types';
+import { KhouryAdminError, RosterResponse } from './khoury-admin.types';
 
 export function normalizeEmail(email: string): string {
   return email
@@ -362,6 +364,245 @@ export class KhouryAdminSyncService {
       }
       if (changed) await m.save(uc);
     });
+  }
+
+  // NOTE: applies endpoint C to one course in one transaction. Only people who already have an account get memberships.
+  // NOTE: every read and write inside the transaction goes through `m`; Active Record save()/remove() would bypass it
+  async syncRoster(course: CourseModel): Promise<RefreshRosterResponse> {
+    const kept = "Couldn't reach Khoury Admin, kept the current roster";
+    const relinked = 'Course was re-linked, try again';
+    const id = course.khourySectionGroupId;
+    if (!id)
+      return {
+        status: 'failed',
+        message: "Course isn't linked to Khoury Admin yet",
+      };
+    let roster: RosterResponse | null = null;
+    try {
+      roster = await this.client.getRoster(id);
+    } catch (e) {
+      if (this.logFailure(`C ${id}`, e)) throw e;
+    }
+    // NOTE: a 404 (null) is a failure too, never an empty roster
+    if (!roster) return { status: 'failed', message: kept };
+    const gen = new Date(roster.generated_at);
+
+    // NOTE: highest role per roster person, keyed by NUID, with every non-empty email they're listed under (for the legacy fallback)
+    const people = new Map<string, { emails: Set<string>; role: Role }>();
+    const add = (p: { email: string; nuid: string }, role: Role) => {
+      const prev = people.get(p.nuid);
+      const emails = prev?.emails ?? new Set<string>();
+      const email = normalizeEmail(p.email);
+      if (email) emails.add(email);
+      people.set(p.nuid, {
+        emails,
+        role: prev ? higherRole(prev.role, role) : role,
+      });
+    };
+    roster.professors.forEach((p) => add(p, Role.PROFESSOR));
+    roster.tas.forEach((p) => add(p, Role.TA));
+    roster.sections.forEach((s) =>
+      s.students.forEach((p) => add(p, Role.STUDENT)),
+    );
+
+    return this.dataSource.transaction(
+      async (m): Promise<RefreshRosterResponse> => {
+        // NOTE: lock order is course row -> user_course rows -> advisory locks.
+        // The course is re-read under a row lock so concurrent syncs of one course run one after another and the late-arrival check sees the latest stamp.
+        // NO KEY UPDATE, not UPDATE, so a sign-in inserting a membership (FK share lock on the course) isn't blocked by it.
+        const locked = await m.findOne(CourseModel, {
+          where: { id: course.id },
+          lock: { mode: 'for_no_key_update' },
+        });
+        // NOTE: deleted, or re-linked to another group since the fetch (T19): this roster is for the old group
+        if (locked?.khourySectionGroupId !== id)
+          return { status: 'failed', message: relinked };
+        // NOTE: checked on the locked row, not the caller's possibly stale copy
+        if (!locked.enabled)
+          return { status: 'failed', message: 'Course is disabled' };
+        const prev = locked.khouryRosterGeneratedAt;
+        // NOTE: an older response that arrived after a newer one; generated_at never decides whether data changed
+        if (prev && gen.getTime() <= prev.getTime())
+          return { status: 'unchanged', message: 'No changes' };
+
+        // NOTE: each person matches the users with their NUID, else one legacy row (no keycloakSub) with one of their emails. Never by email for a Keycloak user.
+        const desired = new Map<number, Role>();
+        const want = (userId: number, role: Role) =>
+          desired.set(userId, higherRole(desired.get(userId) ?? role, role));
+        const byNuid = people.size
+          ? await m.find(UserModel, { where: { nuid: In([...people.keys()]) } })
+          : [];
+        const left = [...people].filter(
+          ([nuid]) => !byNuid.some((u) => u.nuid === nuid),
+        );
+        for (const u of byNuid) want(u.id, people.get(u.nuid).role);
+        const emails = left.flatMap(([, p]) => [...p.emails]);
+        const legacy = emails.length
+          ? await m
+              .createQueryBuilder(UserModel, 'u')
+              .where(
+                `u."keycloakSub" IS NULL AND regexp_replace(LOWER(u.email), '@husky\\.neu\\.edu$', '@northeastern.edu') IN (:...emails)`,
+                { emails },
+              )
+              .getMany()
+          : [];
+        // NOTE: rows of an ambiguous person are never removed; we can't tell which one is theirs
+        const ambiguous = new Set<number>();
+        for (const [, p] of left) {
+          const hits = legacy.filter((u) =>
+            p.emails.has(normalizeEmail(u.email)),
+          );
+          if (hits.length > 1) {
+            hits.forEach((u) => ambiguous.add(u.id));
+            this.logger.warn(
+              `Course ${course.id}: a roster person matches more than one legacy row by email, skipped`,
+            );
+          } else if (hits.length === 1) want(hits[0].id, p.role);
+        }
+
+        // NOTE: row-locked so a concurrent manual pin (addOverride) can't be overwritten or deleted
+        const current = await m.find(UserCourseModel, {
+          where: { courseId: course.id },
+          lock: { mode: 'pessimistic_write' },
+        });
+        const eligible = current.filter(
+          (uc) => !uc.override && uc.role !== Role.PROFESSOR,
+        );
+        const dropped = eligible.filter(
+          (uc) => !desired.has(uc.userId) && !ambiguous.has(uc.userId),
+        );
+        // NOTE: a question group's creatorId references the membership (no cascade), so deleting it would fail the whole sync.
+        // Such rows are left for a later sync; nothing is nulled.
+        // They're filtered before the brake and left out of both sides of it, so they don't inflate it on every later sync.
+        const held = dropped.length
+          ? await m.find(QuestionGroupModel, {
+              where: { creatorId: In(dropped.map((uc) => uc.id)) },
+            })
+          : [];
+        const toRemove = dropped.filter((uc) => {
+          if (!held.some((g) => g.creatorId === uc.id)) return true;
+          this.logger.warn(
+            `Course ${course.id}: membership ${uc.id} is referenced by a question group, not removed`,
+          );
+          return false;
+        });
+        // NOTE: a legacy row whose email belongs to a Keycloak user matched by NUID in this run is a migrated duplicate.
+        // It is still removed, but left out of both sides of the brake, so the brake measures only real drops.
+        const kcEmails = new Set(
+          byNuid
+            .filter((u) => u.keycloakSub && u.email)
+            .map((u) => normalizeEmail(u.email)),
+        );
+        const removedUsers = toRemove.length
+          ? await m.find(UserModel, {
+              where: { id: In(toRemove.map((uc) => uc.userId)) },
+            })
+          : [];
+        const migrated = removedUsers.filter(
+          (u) =>
+            !u.keycloakSub && u.email && kcEmails.has(normalizeEmail(u.email)),
+        ).length;
+        const pool =
+          eligible.length - (dropped.length - toRemove.length) - migrated;
+        if (pool > 0 && (toRemove.length - migrated) / pool > 0.5)
+          return {
+            status: 'skipped',
+            message:
+              'Too many people would be removed, kept the current roster',
+          };
+
+        let changed = 0;
+        // NOTE: the same per-user advisory lock as upsertMembership, so a concurrent sign-in can't add a second row for a new member.
+        // Taken in id order; a member created by a sign-in between our read and the lock is left as the sign-in made it.
+        const missing = [...desired.keys()]
+          .filter((u) => !current.some((uc) => uc.userId === u))
+          .sort((a, b) => a - b);
+        for (const u of missing)
+          await m.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+            `koh:uc:${u}:${course.id}`,
+          ]);
+        const raced = missing.length
+          ? await m.find(UserCourseModel, {
+              where: { courseId: course.id, userId: In(missing) },
+            })
+          : [];
+        for (const [userId, role] of desired) {
+          const uc = current.find((r) => r.userId === userId);
+          if (!uc) {
+            if (raced.some((r) => r.userId === userId)) continue;
+            await m.save(
+              m.create(UserCourseModel, { userId, courseId: course.id, role }),
+            );
+            changed++;
+            continue;
+          }
+          const before = [uc.role, uc.override, !!uc.expires].join();
+          if (uc.override && !uc.expires) {
+            // NOTE: manual pin: role untouched, the flag clears only when the roster agrees
+            if (uc.role === role) uc.override = false;
+          } else {
+            // NOTE: like upsertMembership, a self-enroll placeholder (override + expires) takes the roster role and becomes permanent; professors are never downgraded
+            if (uc.role !== Role.PROFESSOR) uc.role = role;
+            uc.override = false;
+            uc.expires = false;
+          }
+          if ([uc.role, uc.override, !!uc.expires].join() === before) continue;
+          await m.save(uc);
+          changed++;
+        }
+
+        if (toRemove.length) {
+          await m.remove(toRemove);
+          changed += toRemove.length;
+        }
+
+        // NOTE: CRNs are add-only; getPendingCourses finds a registered course by its first CRN
+        const crns = [...new Set(roster.sections.map((s) => s.crn))];
+        const have = new Set(
+          (
+            await m.find(CourseSectionMappingModel, {
+              where: { courseId: course.id },
+            })
+          ).map((x) => x.crn),
+        );
+        // NOTE: like editCourse's crnAlreadyRegistered check, a CRN another course of the same semester holds is skipped
+        const taken = crns.length
+          ? (
+              await m
+                .createQueryBuilder(CourseSectionMappingModel, 'csm')
+                .innerJoin('csm.course', 'c')
+                .where('csm.crn IN (:...crns) AND csm."courseId" != :id', {
+                  crns,
+                  id: course.id,
+                })
+                .andWhere('c."semesterId" IS NOT DISTINCT FROM :sem', {
+                  sem: locked.semesterId,
+                })
+                .getMany()
+            ).map((x) => x.crn)
+          : [];
+        for (const crn of crns) {
+          if (have.has(crn)) continue;
+          if (taken.includes(crn)) {
+            this.logger.warn(
+              `Course ${course.id}: CRN ${crn} is already registered to another course this semester, not added`,
+            );
+            continue;
+          }
+          await m.save(
+            m.create(CourseSectionMappingModel, { crn, courseId: course.id }),
+          );
+          changed++;
+        }
+        // NOTE: saving the stamp doesn't count as a change
+        await m.update(CourseModel, course.id, {
+          khouryRosterGeneratedAt: gen,
+        });
+        return changed
+          ? { status: 'updated', message: 'Roster updated' }
+          : { status: 'unchanged', message: 'No changes' };
+      },
+    );
   }
 
   // A failed call keeps what OH already has. A KhouryAdminError only warns; returns true for any other error, which the caller keeps and rethrows (the hook logs it)
