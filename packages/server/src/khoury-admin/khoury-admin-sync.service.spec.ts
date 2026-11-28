@@ -1,7 +1,7 @@
 import { Role } from '@koh/common';
 import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import { CourseModel } from '../course/course.entity';
 import { LoginCourseService } from '../login/login-course.service';
 import { CourseSectionMappingModel } from '../login/course-section-mapping.entity';
@@ -10,6 +10,8 @@ import { UserCourseModel } from '../profile/user-course.entity';
 import { UserModel } from '../profile/user.entity';
 import {
   CourseFactory,
+  QuestionGroupFactory,
+  QueueFactory,
   SemesterFactory,
   UserCourseFactory,
   UserFactory,
@@ -1279,6 +1281,645 @@ describe('KhouryAdminSyncService', () => {
         );
         expect(error.mock.calls[0][0]).toContain('release boom');
       });
+    });
+  });
+
+  describe('syncRoster', () => {
+    const GID = 'sg_120271000000000001';
+    const FAILED = "Couldn't reach Khoury Admin, kept the current roster";
+    const AT = '2026-09-01T12:00:00Z';
+    const person = (nuid: string, email = `p${nuid}@northeastern.edu`) => ({
+      email,
+      nuid,
+      first_name: 'First',
+      last_name: '',
+    });
+    type P = ReturnType<typeof person>;
+    const roster = (
+      o: {
+        professors?: P[];
+        tas?: P[];
+        students?: P[];
+        sections?: { crn: number; students: P[] }[];
+        at?: string;
+      } = {},
+    ) => ({
+      id: GID,
+      name: 'CS 2500',
+      semester: sem,
+      generated_at: o.at ?? AT,
+      professors: o.professors ?? [],
+      tas: o.tas ?? [],
+      sections: o.sections ?? [{ crn: 10234, students: o.students ?? [] }],
+    });
+    const linked = (extra = {}) =>
+      CourseFactory.create({ khourySectionGroupId: GID, ...extra });
+    // NOTE: a Keycloak user carries a sub and a NUID; a legacy row has neither
+    const kc = (nuid: string, email = `kc${nuid}@northeastern.edu`) =>
+      UserFactory.create({ nuid, keycloakSub: `sub-${nuid}`, email });
+    const legacy = (email: string) => UserFactory.create({ email });
+    const member = (
+      user: UserModel,
+      course: CourseModel,
+      role = Role.STUDENT,
+      override = false,
+    ) => UserCourseFactory.create({ user, course, role, override });
+    // [userId, role, override] per membership, by user id
+    const rows = async (course: CourseModel) =>
+      (
+        await UserCourseModel.find({
+          where: { courseId: course.id },
+          order: { userId: 'ASC' },
+        })
+      ).map((r) => [r.userId, r.role, r.override]);
+    const stamp = async (course: CourseModel) =>
+      (await CourseModel.findOneBy({ id: course.id })).khouryRosterGeneratedAt;
+    const crns = async (course: CourseModel) =>
+      (
+        await CourseSectionMappingModel.find({
+          where: { courseId: course.id },
+          order: { crn: 'ASC' },
+        })
+      ).map((m) => m.crn);
+    const sync = async (course: CourseModel) =>
+      service.syncRoster(await CourseModel.findOneBy({ id: course.id }));
+
+    it('unlinked course: failed, client not called, no writes', async () => {
+      const course = await CourseFactory.create();
+      const u = await kc('000000001');
+      await member(u, course);
+      expect(await sync(course)).toEqual({
+        status: 'failed',
+        message: "Course isn't linked to Khoury Admin yet",
+      });
+      expect(client.getRoster).not.toHaveBeenCalled();
+      expect(await rows(course)).toEqual([[u.id, Role.STUDENT, false]]);
+    });
+
+    it.each([
+      ['a client error', () => Promise.reject(new KhouryAdminError('down'))],
+      ['a 404', () => Promise.resolve(null)],
+    ])('%s: failed, nobody removed, no writes', async (_, impl) => {
+      const course = await linked();
+      const u = await kc('000000001');
+      await member(u, course);
+      client.getRoster.mockImplementation(impl);
+      expect(await sync(course)).toEqual({ status: 'failed', message: FAILED });
+      expect(await rows(course)).toEqual([[u.id, Role.STUDENT, false]]);
+      expect(await stamp(course)).toBeNull();
+      expect(await crns(course)).toEqual([]);
+    });
+
+    it.each([
+      ['older', '2026-09-01T11:00:00Z'],
+      ['equal', AT],
+    ])(
+      'late arrival (%s generated_at): unchanged, no writes',
+      async (_, at) => {
+        const course = await linked({ khouryRosterGeneratedAt: new Date(AT) });
+        await kc('000000001');
+        client.getRoster.mockResolvedValue(
+          roster({ at, students: [person('000000001')] }),
+        );
+        expect((await sync(course)).status).toBe('unchanged');
+        expect(await rows(course)).toEqual([]);
+        expect(await crns(course)).toEqual([]);
+        expect(await stamp(course)).toEqual(new Date(AT));
+      },
+    );
+
+    it('never creates users; saves generated_at', async () => {
+      const course = await linked();
+      client.getRoster.mockResolvedValue(
+        roster({ students: [person('000000001')] }),
+      );
+      const before = await UserModel.count();
+      expect((await sync(course)).status).toBe('updated'); // the CRN was added
+      expect(await UserModel.count()).toBe(before);
+      expect(await rows(course)).toEqual([]);
+      expect(await stamp(course)).toEqual(new Date(AT));
+    });
+
+    it('matches by NUID first, then legacy rows by normalized email, never a Keycloak user by email', async () => {
+      const course = await linked();
+      const byNuid = await kc('000000001', 'other@northeastern.edu');
+      // NOTE: same email as the NUID person, but the NUID match wins
+      await legacy('a@northeastern.edu');
+      const old = await legacy('b@northeastern.edu');
+      await kc('000000099', 'c@northeastern.edu');
+      // NOTE: the stored side is normalized too
+      const husky = await legacy('D@Husky.NEU.edu');
+      client.getRoster.mockResolvedValue(
+        roster({
+          students: [
+            person('000000001', 'a@northeastern.edu'),
+            person('000000002', 'B@Husky.NEU.edu'),
+            person('000000003', 'c@northeastern.edu'),
+            person('000000004', 'd@northeastern.edu'),
+          ],
+        }),
+      );
+      expect((await sync(course)).status).toBe('updated');
+      expect(await rows(course)).toEqual([
+        [byNuid.id, Role.STUDENT, false],
+        [old.id, Role.STUDENT, false],
+        [husky.id, Role.STUDENT, false],
+      ]);
+    });
+
+    it('matches a legacy row whose stored email has surrounding spaces and the husky alias', async () => {
+      const course = await linked();
+      const u = await legacy(' Foo@husky.neu.edu ');
+      client.getRoster.mockResolvedValue(
+        roster({ students: [person('000000001', 'foo@northeastern.edu')] }),
+      );
+      await sync(course);
+      expect(await rows(course)).toEqual([[u.id, Role.STUDENT, false]]);
+    });
+
+    it('skips and logs a person whose email matches more than one legacy row', async () => {
+      const course = await linked();
+      const dup = await legacy('dup@northeastern.edu');
+      await legacy('DUP@northeastern.edu');
+      // NOTE: one duplicate is already a member; it must not be removed. Two listed members keep the brake out of the way.
+      await member(dup, course);
+      const listed = [await kc('000000002'), await kc('000000003')];
+      for (const u of listed) await member(u, course);
+      client.getRoster.mockResolvedValue(
+        roster({
+          students: [
+            person('000000001', 'dup@northeastern.edu'),
+            person('000000002'),
+            person('000000003'),
+          ],
+        }),
+      );
+      await sync(course);
+      expect(await rows(course)).toEqual([
+        [dup.id, Role.STUDENT, false],
+        ...listed.map((u) => [u.id, Role.STUDENT, false]),
+      ]);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('more than one legacy row'),
+      );
+    });
+
+    it('a person in several lists keeps every email for the legacy fallback', async () => {
+      const course = await linked();
+      const u = await legacy('first@northeastern.edu');
+      client.getRoster.mockResolvedValue(
+        roster({
+          tas: [person('000000001', 'first@northeastern.edu')],
+          students: [person('000000001', 'second@northeastern.edu')],
+        }),
+      );
+      await sync(course);
+      expect(await rows(course)).toEqual([[u.id, Role.TA, false]]);
+    });
+
+    it('course disabled (checked on the locked row, not the caller copy): failed, no writes', async () => {
+      const course = await linked();
+      const u = await kc('000000001');
+      await member(await kc('000000002'), course);
+      client.getRoster.mockResolvedValue(
+        roster({ students: [person('000000001')] }),
+      );
+      // NOTE: the caller's object still says enabled
+      const stale = await CourseModel.findOneBy({ id: course.id });
+      await CourseModel.update(course.id, { enabled: false });
+      expect(await service.syncRoster(stale)).toEqual({
+        status: 'failed',
+        message: 'Course is disabled',
+      });
+      expect((await rows(course)).map((r) => r[0])).not.toContain(u.id);
+      expect(await UserCourseModel.count()).toBe(1);
+      expect(await crns(course)).toEqual([]);
+      expect(await stamp(course)).toBeNull();
+    });
+
+    it('held memberships are left out of both sides of the brake: 2 drops of 4 apply', async () => {
+      const course = await linked();
+      const queue = await QueueFactory.create({ course });
+      const tas = [await kc('000000001'), await kc('000000002')];
+      for (const ta of tas)
+        await QuestionGroupFactory.create({
+          creator: await member(ta, course, Role.TA),
+          queue,
+        });
+      const drops = [await kc('000000003'), await kc('000000004')];
+      const stay = [await kc('000000005'), await kc('000000006')];
+      for (const u of [...drops, ...stay]) await member(u, course);
+      client.getRoster.mockResolvedValue(
+        roster({ students: [person('000000005'), person('000000006')] }),
+      );
+      expect((await sync(course)).status).toBe('updated');
+      expect(await rows(course)).toEqual([
+        [tas[0].id, Role.TA, false],
+        [tas[1].id, Role.TA, false],
+        [stay[0].id, Role.STUDENT, false],
+        [stay[1].id, Role.STUDENT, false],
+      ]);
+    });
+
+    it('course re-linked during the fetch: failed with its own message, no writes', async () => {
+      const course = await linked();
+      await kc('000000001');
+      client.getRoster.mockImplementation(async () => {
+        await CourseModel.update(course.id, {
+          khourySectionGroupId: 'sg_120271000000000009',
+        });
+        return roster({ students: [person('000000001')] });
+      });
+      expect(await sync(course)).toEqual({
+        status: 'failed',
+        message: 'Course was re-linked, try again',
+      });
+      expect(await rows(course)).toEqual([]);
+      expect(await crns(course)).toEqual([]);
+      expect(await stamp(course)).toBeNull();
+    });
+
+    it('a membership a sign-in inserts between the read and the insert is not duplicated', async () => {
+      const course = await linked();
+      const u = await kc('000000001');
+      client.getRoster.mockResolvedValue(
+        roster({ students: [person('000000001')] }),
+      );
+      const real = EntityManager.prototype.query;
+      let raced = false;
+      jest
+        .spyOn(EntityManager.prototype, 'query')
+        .mockImplementation(async function (
+          this: EntityManager,
+          ...args: any[]
+        ) {
+          if (!raced && String(args[0]).includes('pg_advisory_xact_lock')) {
+            raced = true;
+            // NOTE: another connection commits the row, as a concurrent sign-in would
+            await UserCourseModel.create({
+              userId: u.id,
+              courseId: course.id,
+              role: Role.STUDENT,
+            }).save();
+          }
+          return (real as any).apply(this, args);
+        });
+      await sync(course);
+      jest.restoreAllMocks();
+      expect(raced).toBe(true);
+      expect(await rows(course)).toEqual([[u.id, Role.STUDENT, false]]);
+    });
+
+    it('a dropped TA who created a question group keeps the membership; other removals still happen', async () => {
+      const course = await linked();
+      const ta = await kc('000000001');
+      const gone = await kc('000000002');
+      const stay = [await kc('000000003'), await kc('000000004')];
+      const taRow = await member(ta, course, Role.TA);
+      await member(gone, course);
+      for (const u of stay) await member(u, course);
+      await QuestionGroupFactory.create({
+        creator: taRow,
+        queue: await QueueFactory.create({ course }),
+      });
+      client.getRoster.mockResolvedValue(
+        roster({ students: [person('000000003'), person('000000004')] }),
+      );
+      expect((await sync(course)).status).toBe('updated');
+      expect(await rows(course)).toEqual([
+        [ta.id, Role.TA, false],
+        [stay[0].id, Role.STUDENT, false],
+        [stay[1].id, Role.STUDENT, false],
+      ]);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('referenced by a question group'),
+      );
+    });
+
+    describe('expires rows', () => {
+      const run = async (
+        row: { role: Role; override: boolean; expires: boolean },
+        list: 'tas' | 'students',
+      ) => {
+        const course = await linked();
+        const u = await kc('000000001');
+        const uc = await UserCourseFactory.create({ user: u, course, ...row });
+        client.getRoster.mockResolvedValue(
+          roster({ [list]: [person('000000001')] }),
+        );
+        const res = await sync(course);
+        const r = await UserCourseModel.findOneBy({ id: uc.id });
+        return [res.status, r.role, r.override, r.expires];
+      };
+
+      it('self-enroll placeholder confirmed as student: both flags cleared', async () => {
+        expect(
+          await run(
+            { role: Role.STUDENT, override: true, expires: true },
+            'students',
+          ),
+        ).toEqual(['updated', Role.STUDENT, false, false]);
+      });
+
+      it('self-enroll placeholder listed as TA: takes the TA role, both flags cleared', async () => {
+        expect(
+          await run(
+            { role: Role.STUDENT, override: true, expires: true },
+            'tas',
+          ),
+        ).toEqual(['updated', Role.TA, false, false]);
+      });
+
+      it('non-override expiring row listed: becomes permanent', async () => {
+        expect(
+          await run(
+            { role: Role.STUDENT, override: false, expires: true },
+            'students',
+          ),
+        ).toEqual(['updated', Role.STUDENT, false, false]);
+      });
+    });
+
+    it('skips a CRN another course holds in the same semester; adds it when that course is in another semester', async () => {
+      const semester = await fall2026();
+      const course = await linked({ semester });
+      const sibling = await CourseFactory.create({ semester });
+      const other = await CourseFactory.create();
+      await CourseSectionMappingModel.create({
+        crn: 10234,
+        courseId: sibling.id,
+      }).save();
+      await CourseSectionMappingModel.create({
+        crn: 10235,
+        courseId: other.id,
+      }).save();
+      client.getRoster.mockResolvedValue(
+        roster({
+          sections: [
+            { crn: 10234, students: [] },
+            { crn: 10235, students: [] },
+          ],
+        }),
+      );
+      expect((await sync(course)).status).toBe('updated');
+      expect(await crns(course)).toEqual([10235]);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('CRN 10234 is already registered'),
+      );
+    });
+
+    it('a person in more than one list gets the highest role', async () => {
+      const course = await linked();
+      const u = await kc('000000001');
+      client.getRoster.mockResolvedValue(
+        roster({
+          tas: [person('000000001')],
+          students: [person('000000001')],
+        }),
+      );
+      await sync(course);
+      expect(await rows(course)).toEqual([[u.id, Role.TA, false]]);
+    });
+
+    it('removes unlisted Keycloak and legacy students; keeps override rows and professors (removal test)', async () => {
+      const course = await linked();
+      const kcGone = await kc('000000001');
+      const legacyGone = await legacy('gone@northeastern.edu');
+      const kept1 = await kc('000000002');
+      const kept2 = await legacy('kept@northeastern.edu');
+      const pinned = await kc('000000003');
+      const prof = await kc('000000004');
+      for (const u of [kcGone, legacyGone, kept1, kept2])
+        await member(u, course);
+      await member(pinned, course, Role.STUDENT, true);
+      await member(prof, course, Role.PROFESSOR);
+      const listed = roster({
+        students: [
+          person('000000002'),
+          person('000000005', 'kept@northeastern.edu'),
+        ],
+      });
+
+      // NOTE: a failing or 404ing roster call removes nobody
+      client.getRoster.mockRejectedValueOnce(new KhouryAdminError('down'));
+      expect((await sync(course)).status).toBe('failed');
+      client.getRoster.mockResolvedValueOnce(null);
+      expect((await sync(course)).status).toBe('failed');
+      expect(await UserCourseModel.count()).toBe(6);
+
+      // NOTE: 2 of 4 eligible members removed is exactly 50%, so it applies
+      client.getRoster.mockResolvedValue(listed);
+      expect(await sync(course)).toEqual({
+        status: 'updated',
+        message: 'Roster updated',
+      });
+      expect(await rows(course)).toEqual([
+        [kept1.id, Role.STUDENT, false],
+        [kept2.id, Role.STUDENT, false],
+        [pinned.id, Role.STUDENT, true],
+        [prof.id, Role.PROFESSOR, false],
+      ]);
+    });
+
+    it('override rows: role never changed; flag cleared only when C lists the same role', async () => {
+      const course = await linked();
+      const a = await kc('000000001');
+      const b = await kc('000000002');
+      await member(a, course, Role.STUDENT, true);
+      await member(b, course, Role.TA, true);
+      client.getRoster.mockResolvedValue(
+        roster({ tas: [person('000000001'), person('000000002')] }),
+      );
+      await sync(course);
+      expect(await rows(course)).toEqual([
+        [a.id, Role.STUDENT, true],
+        [b.id, Role.TA, false],
+      ]);
+    });
+
+    it('non-override rows follow the roster (TA downgraded to student); professors never downgraded', async () => {
+      const course = await linked();
+      const ta = await kc('000000001');
+      const prof = await kc('000000002');
+      await member(ta, course, Role.TA);
+      await member(prof, course, Role.PROFESSOR);
+      client.getRoster.mockResolvedValue(
+        roster({ students: [person('000000001'), person('000000002')] }),
+      );
+      expect((await sync(course)).status).toBe('updated');
+      expect(await rows(course)).toEqual([
+        [ta.id, Role.STUDENT, false],
+        [prof.id, Role.PROFESSOR, false],
+      ]);
+    });
+
+    it('safety brake: more than 50% removed is skipped with no writes', async () => {
+      const course = await linked();
+      const users = [
+        await kc('000000001'),
+        await kc('000000002'),
+        await kc('000000003'),
+      ];
+      for (const u of users) await member(u, course);
+      await kc('000000009');
+      client.getRoster.mockResolvedValue(
+        roster({ students: [person('000000001'), person('000000009')] }),
+      );
+      const res = await sync(course);
+      expect(res.status).toBe('skipped');
+      expect(res.message).toEqual(expect.any(String));
+      expect(await rows(course)).toEqual(
+        users.map((u) => [u.id, Role.STUDENT, false]),
+      );
+      expect(await crns(course)).toEqual([]);
+      expect(await stamp(course)).toBeNull();
+    });
+
+    describe('migrated duplicates (legacy row + Keycloak user with the same email)', () => {
+      const nuid = (i: number) => String(100 + i).padStart(9, '0');
+      // NOTE: n people each with a legacy member row and a Keycloak member row (same email, NUID only on the Keycloak user)
+      const dupes = async (course: CourseModel, n: number) => {
+        const legacyRows: UserModel[] = [];
+        for (let i = 0; i < n; i++) {
+          const email = `dup${i}@northeastern.edu`;
+          const l = await legacy(email);
+          await member(l, course);
+          await member(await kc(nuid(i), email), course);
+          legacyRows.push(l);
+        }
+        return legacyRows;
+      };
+      const listedDupes = (n: number) =>
+        [...Array(n).keys()].map((i) =>
+          person(nuid(i), `dup${i}@northeastern.edu`),
+        );
+
+      it('10 duplicates + 1 real drop: updated, every legacy duplicate removed', async () => {
+        const course = await linked();
+        const legacyRows = await dupes(course, 10);
+        const drop = await kc('000000001');
+        await member(drop, course);
+        client.getRoster.mockResolvedValue(
+          roster({ students: listedDupes(10) }),
+        );
+        expect((await sync(course)).status).toBe('updated');
+        const left = (await rows(course)).map((r) => r[0]);
+        expect(left).toHaveLength(10);
+        for (const u of [...legacyRows, drop]) expect(left).not.toContain(u.id);
+      });
+
+      it('real drops alone over 50%: still skipped', async () => {
+        const course = await linked();
+        await dupes(course, 2);
+        for (let i = 1; i <= 4; i++)
+          await member(await kc(`00000000${i}`), course);
+        await member(await kc('000000009'), course);
+        client.getRoster.mockResolvedValue(
+          roster({ students: [...listedDupes(2), person('000000009')] }),
+        );
+        expect((await sync(course)).status).toBe('skipped');
+        expect(await UserCourseModel.count()).toBe(9);
+      });
+
+      it('a legacy row matching a Keycloak user not on the roster counts as a real drop', async () => {
+        const course = await linked();
+        for (let i = 0; i < 2; i++) {
+          const email = `x${i}@northeastern.edu`;
+          await member(await legacy(email), course);
+          await kc(nuid(i), email); // NOTE: not listed by C
+        }
+        await member(await kc('000000009'), course);
+        client.getRoster.mockResolvedValue(
+          roster({ students: [person('000000009')] }),
+        );
+        expect((await sync(course)).status).toBe('skipped');
+        expect(await UserCourseModel.count()).toBe(3);
+      });
+    });
+
+    it('safety brake is exempt when there are no eligible members', async () => {
+      const course = await linked();
+      const prof = await kc('000000001');
+      await member(prof, course, Role.PROFESSOR);
+      const u = await kc('000000002');
+      client.getRoster.mockResolvedValue(
+        roster({ students: [person('000000002')] }),
+      );
+      expect((await sync(course)).status).toBe('updated');
+      expect(await rows(course)).toEqual([
+        [prof.id, Role.PROFESSOR, false],
+        [u.id, Role.STUDENT, false],
+      ]);
+    });
+
+    it('adds new CRNs and never deletes existing ones', async () => {
+      const course = await linked();
+      await CourseSectionMappingModel.create({
+        crn: 99999,
+        courseId: course.id,
+      }).save();
+      await CourseSectionMappingModel.create({
+        crn: 10234,
+        courseId: course.id,
+      }).save();
+      client.getRoster.mockResolvedValue(
+        roster({
+          sections: [
+            { crn: 10234, students: [] },
+            { crn: 10235, students: [] },
+          ],
+        }),
+      );
+      expect((await sync(course)).status).toBe('updated');
+      expect(await crns(course)).toEqual([10234, 10235, 99999]);
+    });
+
+    it('same roster twice: the second run is unchanged even with a newer generated_at', async () => {
+      const course = await linked();
+      await kc('000000001');
+      client.getRoster.mockResolvedValue(
+        roster({ students: [person('000000001')] }),
+      );
+      expect((await sync(course)).status).toBe('updated');
+      const later = '2026-09-02T12:00:00Z';
+      client.getRoster.mockResolvedValue(
+        roster({ at: later, students: [person('000000001')] }),
+      );
+      expect(await sync(course)).toEqual({
+        status: 'unchanged',
+        message: 'No changes',
+      });
+      // NOTE: the stamp still moves forward; it just doesn't count as a change
+      expect(await stamp(course)).toEqual(new Date(later));
+    });
+
+    it('rolls everything back when a write fails mid-sync', async () => {
+      const course = await linked();
+      const gone = await kc('000000001');
+      const stay = await kc('000000002');
+      await member(gone, course);
+      await member(stay, course, Role.TA);
+      await kc('000000003');
+      client.getRoster.mockResolvedValue(
+        roster({ students: [person('000000002'), person('000000003')] }),
+      );
+      const real = EntityManager.prototype.save;
+      let calls = 0;
+      jest
+        .spyOn(EntityManager.prototype, 'save')
+        .mockImplementation(function (this: EntityManager, ...args: any[]) {
+          if (++calls === 2) return Promise.reject(new Error('boom'));
+          return (real as any).apply(this, args);
+        });
+      await expect(sync(course)).rejects.toThrow('boom');
+      jest.restoreAllMocks();
+      expect(calls).toBe(2);
+      expect(await rows(course)).toEqual([
+        [gone.id, Role.STUDENT, false],
+        [stay.id, Role.TA, false],
+      ]);
+      expect(await crns(course)).toEqual([]);
+      expect(await stamp(course)).toBeNull();
     });
   });
 });

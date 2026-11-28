@@ -44,6 +44,7 @@ import { QueueCleanService } from '../queue/queue-clean/queue-clean.service';
 import { QueueSSEService } from '../queue/queue-sse.service';
 import { CourseService } from './course.service';
 import { HeatmapService } from './heatmap.service';
+import { lockMembership } from '../khoury-admin/khoury-admin-sync.service';
 import { CourseSectionMappingModel } from 'login/course-section-mapping.entity';
 
 @Controller('courses')
@@ -503,37 +504,44 @@ export class CourseController {
         ERROR_MESSAGES.courseController.noUserFound,
       );
     const userId = user.id;
-    let userCourse = await UserCourseModel.findOne({
-      where: { courseId, userId: user.id },
+    // NOTE: under the same per-(user, course) lock as the Khoury Admin syncs, so a concurrent roster or sign-in sync can't insert a second row
+    const userCourse = await this.connection.transaction(async (m) => {
+      await lockMembership(m, userId, courseId);
+      let uc = await m.findOne(UserCourseModel, {
+        where: { courseId, userId },
+      });
+      if (!uc) {
+        try {
+          uc = await m.save(
+            m.create(UserCourseModel, {
+              userId,
+              courseId,
+              role: overrideInfo.role,
+              override: true,
+            }),
+          );
+        } catch (err) {
+          console.error(err);
+          throw new HttpException(
+            ERROR_MESSAGES.courseController.createCourse,
+            HttpStatus.INTERNAL_SERVER_ERROR,
+          );
+        }
+      } else {
+        uc.override = true;
+        uc.role = overrideInfo.role;
+        try {
+          await m.save(uc);
+        } catch (err) {
+          console.error(err);
+          throw new HttpException(
+            ERROR_MESSAGES.courseController.updateCourse,
+            HttpStatus.INTERNAL_SERVER_ERROR,
+          );
+        }
+      }
+      return uc;
     });
-    if (!userCourse) {
-      try {
-        userCourse = await UserCourseModel.create({
-          userId,
-          courseId,
-          role: overrideInfo.role,
-          override: true,
-        }).save();
-      } catch (err) {
-        console.error(err);
-        throw new HttpException(
-          ERROR_MESSAGES.courseController.createCourse,
-          HttpStatus.INTERNAL_SERVER_ERROR,
-        );
-      }
-    } else {
-      userCourse.override = true;
-      userCourse.role = overrideInfo.role;
-      try {
-        await userCourse.save();
-      } catch (err) {
-        console.error(err);
-        throw new HttpException(
-          ERROR_MESSAGES.courseController.updateCourse,
-          HttpStatus.INTERNAL_SERVER_ERROR,
-        );
-      }
-    }
     return {
       id: userCourse.id,
       role: userCourse.role,
