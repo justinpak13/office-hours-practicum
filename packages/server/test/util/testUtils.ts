@@ -70,7 +70,12 @@ export function setupIntegrationTest(
       .useClass(TestOidcUserService)
       // NOTE: the Keycloak login path starts a background sync; no test may run it for real
       .overrideProvider(KhouryAdminSyncService)
-      .useValue({ syncIfDue: jest.fn(() => Promise.resolve()) });
+      .useValue({
+        syncIfDue: jest.fn(() => Promise.resolve()),
+        syncRoster: jest.fn(() =>
+          Promise.resolve({ status: 'unchanged', message: 'No changes' }),
+        ),
+      });
 
     if (modifyModule) {
       testModuleBuilder = modifyModule(testModuleBuilder);
