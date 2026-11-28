@@ -1427,6 +1427,16 @@ describe('KhouryAdminSyncService', () => {
       ]);
     });
 
+    it('matches a legacy row whose stored email has surrounding spaces and the husky alias', async () => {
+      const course = await linked();
+      const u = await legacy(' Foo@husky.neu.edu ');
+      client.getRoster.mockResolvedValue(
+        roster({ students: [person('000000001', 'foo@northeastern.edu')] }),
+      );
+      await sync(course);
+      expect(await rows(course)).toEqual([[u.id, Role.STUDENT, false]]);
+    });
+
     it('skips and logs a person whose email matches more than one legacy row', async () => {
       const course = await linked();
       const dup = await legacy('dup@northeastern.edu');

@@ -47,6 +47,18 @@ export function describeError(e: unknown, depth = 0): string {
   return [text, ...kids.map((k) => describeError(k, depth + 1))].join('\n  ');
 }
 
+// NOTE: per (user, course) transaction lock. Every writer that may create a membership (sign-in sync, roster sync, addOverride)
+// takes it before reading the row, so two writers can't both insert one (there's no unique index on userId, courseId).
+export function lockMembership(
+  m: EntityManager,
+  userId: number,
+  courseId: number,
+): Promise<unknown> {
+  return m.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+    `koh:uc:${userId}:${courseId}`,
+  ]);
+}
+
 // Minimum gap between syncs for one user (a constant on purpose, not config)
 const SYNC_HOURS = 24;
 // NOTE: after a failed sync the user is due again this many minutes later instead of after SYNC_HOURS
@@ -62,17 +74,6 @@ export class KhouryAdminSyncService {
     private loginCourse: LoginCourseService,
     private dataSource: DataSource,
   ) {}
-
-  // NOTE: the advisory lock only serializes membership upserts per user and course; the sync itself is claimed by the conditional UPDATE in syncIfDue
-  private locked<T>(
-    key: string,
-    fn: (m: EntityManager) => Promise<T>,
-  ): Promise<T> {
-    return this.dataSource.transaction(async (m) => {
-      await m.query('SELECT pg_advisory_xact_lock(hashtext($1))', [key]);
-      return fn(m);
-    });
-  }
 
   // Runs the sync for a user at most once per 24h. The conditional UPDATE both checks the gate and claims the run, so concurrent requests can't both sync.
   // NOTE: a failed sync (onSignIn returned false or threw) moves the stamp back so the user is due again RETRY_MINUTES later
@@ -337,7 +338,9 @@ export class KhouryAdminSyncService {
   }
 
   private upsertMembership(userId: number, courseId: number, role: Role) {
-    return this.locked(`koh:uc:${userId}:${courseId}`, async (m) => {
+    // NOTE: the advisory lock only serializes membership upserts per user and course; the sync itself is claimed by the conditional UPDATE in syncIfDue
+    return this.dataSource.transaction(async (m) => {
+      await lockMembership(m, userId, courseId);
       const uc = await m.findOneBy(UserCourseModel, { userId, courseId });
       if (!uc) {
         await m.save(m.create(UserCourseModel, { userId, courseId, role }));
@@ -441,7 +444,7 @@ export class KhouryAdminSyncService {
           ? await m
               .createQueryBuilder(UserModel, 'u')
               .where(
-                `u."keycloakSub" IS NULL AND regexp_replace(LOWER(u.email), '@husky\\.neu\\.edu$', '@northeastern.edu') IN (:...emails)`,
+                `u."keycloakSub" IS NULL AND regexp_replace(LOWER(BTRIM(u.email)), '@husky\\.neu\\.edu$', '@northeastern.edu') IN (:...emails)`,
                 { emails },
               )
               .getMany()
@@ -517,10 +520,7 @@ export class KhouryAdminSyncService {
         const missing = [...desired.keys()]
           .filter((u) => !current.some((uc) => uc.userId === u))
           .sort((a, b) => a - b);
-        for (const u of missing)
-          await m.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
-            `koh:uc:${u}:${course.id}`,
-          ]);
+        for (const u of missing) await lockMembership(m, u, course.id);
         const raced = missing.length
           ? await m.find(UserCourseModel, {
               where: { courseId: course.id, userId: In(missing) },

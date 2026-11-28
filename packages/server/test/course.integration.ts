@@ -24,6 +24,7 @@ import {
   UserFactory,
 } from './util/factories';
 import { setupIntegrationTest } from './util/testUtils';
+import { lockMembership } from '../src/khoury-admin/khoury-admin-sync.service';
 
 describe('Course Integration', () => {
   const supertest = setupIntegrationTest(CourseModule);
@@ -600,6 +601,56 @@ describe('Course Integration', () => {
       });
       expect(ucm.role).toEqual(Role.STUDENT);
       expect(ucm.override).toBeTruthy();
+    });
+
+    it('waits for the membership lock a sync holds, then updates its row instead of adding a second', async () => {
+      const course = await CourseFactory.create();
+      const user = await UserFactory.create();
+      const professor = await UserFactory.create();
+      await UserCourseFactory.create({
+        user: professor,
+        role: Role.PROFESSOR,
+        course,
+      });
+      const ds = UserCourseModel.getRepository().manager.connection;
+      let release: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      let lockedNow: () => void;
+      const locked = new Promise<void>((r) => (lockedNow = r));
+      // NOTE: stands in for syncRoster: holds the lock, then inserts the same new member
+      const sync = ds.transaction(async (m) => {
+        await lockMembership(m, user.id, course.id);
+        lockedNow();
+        await gate;
+        await m.save(
+          m.create(UserCourseModel, {
+            userId: user.id,
+            courseId: course.id,
+            role: Role.STUDENT,
+          }),
+        );
+      });
+      await locked;
+      const req = supertest({ userId: professor.id })
+        .post(`/courses/${course.id}/update_override`)
+        .send({ email: user.email, role: Role.TA })
+        .then((r) => r);
+      // NOTE: wait until the request is blocked on the lock (without the lock it just finishes and this times out)
+      for (let i = 0; i < 40; i++) {
+        const [{ n }] = await ds.query(
+          `SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`,
+        );
+        if (n > 0) break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      release();
+      await sync;
+      expect((await req).status).toBe(201);
+      const rows = await UserCourseModel.findBy({
+        userId: user.id,
+        courseId: course.id,
+      });
+      expect(rows.map((r) => [r.role, r.override])).toEqual([[Role.TA, true]]);
     });
   });
 
