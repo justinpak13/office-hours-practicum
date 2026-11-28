@@ -26,6 +26,7 @@ import {
   TAUpdateStatusResponse,
   UpdateCourseOverrideBody,
   UpdateCourseOverrideResponse,
+  RefreshRosterResponse,
   UpdateProfileParams,
   UpdateQuestionParams,
   UpdateQuestionResponse,
@@ -110,6 +111,12 @@ class APIClient {
         `/api/v1/courses/${courseId}/update_override`,
         UpdateCourseOverrideResponse,
         params
+      ),
+    refreshRoster: async (courseId: number): Promise<RefreshRosterResponse> =>
+      this.req(
+        "POST",
+        `/api/v1/courses/${courseId}/refresh_roster`,
+        RefreshRosterResponse
       ),
     deleteOverride: async (
       courseId: number,

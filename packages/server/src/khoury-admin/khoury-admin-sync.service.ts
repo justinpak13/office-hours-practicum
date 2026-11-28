@@ -9,6 +9,7 @@ import { ProfSectionGroupsModel } from '../login/prof-section-groups.entity';
 import { UserCourseModel } from '../profile/user-course.entity';
 import { QuestionGroupModel } from '../question/question-group.entity';
 import { UserModel } from '../profile/user.entity';
+import { RedisService } from '../redis/redis.module';
 import { KhouryAdminClient } from './khoury-admin.client';
 import { KhouryAdminError, RosterResponse } from './khoury-admin.types';
 
@@ -59,6 +60,9 @@ export function lockMembership(
   ]);
 }
 
+const NOT_LINKED = "Course isn't linked to Khoury Admin yet";
+const RELINKED = 'Course was re-linked, try again';
+
 // Minimum gap between syncs for one user (a constant on purpose, not config)
 const SYNC_HOURS = 24;
 // NOTE: after a failed sync the user is due again this many minutes later instead of after SYNC_HOURS
@@ -73,6 +77,7 @@ export class KhouryAdminSyncService {
     private config: ConfigService,
     private loginCourse: LoginCourseService,
     private dataSource: DataSource,
+    private redis: RedisService,
   ) {}
 
   // Runs the sync for a user at most once per 24h. The conditional UPDATE both checks the gate and claims the run, so concurrent requests can't both sync.
@@ -373,13 +378,8 @@ export class KhouryAdminSyncService {
   // NOTE: every read and write inside the transaction goes through `m`; Active Record save()/remove() would bypass it
   async syncRoster(course: CourseModel): Promise<RefreshRosterResponse> {
     const kept = "Couldn't reach Khoury Admin, kept the current roster";
-    const relinked = 'Course was re-linked, try again';
     const id = course.khourySectionGroupId;
-    if (!id)
-      return {
-        status: 'failed',
-        message: "Course isn't linked to Khoury Admin yet",
-      };
+    if (!id) return { status: 'failed', message: NOT_LINKED };
     let roster: RosterResponse | null = null;
     try {
       roster = await this.client.getRoster(id);
@@ -419,7 +419,7 @@ export class KhouryAdminSyncService {
         });
         // NOTE: deleted, or re-linked to another group since the fetch (T19): this roster is for the old group
         if (locked?.khourySectionGroupId !== id)
-          return { status: 'failed', message: relinked };
+          return { status: 'failed', message: RELINKED };
         // NOTE: checked on the locked row, not the caller's possibly stale copy
         if (!locked.enabled)
           return { status: 'failed', message: 'Course is disabled' };
@@ -610,5 +610,49 @@ export class KhouryAdminSyncService {
     if (!(e instanceof KhouryAdminError)) return true;
     this.logger.warn(`Khoury Admin ${which} failed: ${e.message}`);
     return false;
+  }
+
+  // "Refresh roster" (T16): at most one roster sync per course per 60 s, across all server instances (the stamp is a Redis key).
+  // NOTE: an unlinked course fails without a stamp; a throw or a re-link result clears it so the user can retry at once; every other result keeps it, so a Khoury Admin outage stays rate limited
+  async refreshRoster(courseId: number): Promise<RefreshRosterResponse> {
+    const course = await CourseModel.findOneBy({ id: courseId });
+    if (!course?.khourySectionGroupId)
+      return { status: 'failed', message: NOT_LINKED };
+    const db = this.redis.getClient('db');
+    const key = `koh:refresh:${courseId}`;
+    try {
+      if ((await db.set(key, '1', 'PX', 60_000, 'NX')) !== 'OK')
+        return {
+          status: 'skipped',
+          message: 'Roster was refreshed less than a minute ago',
+        };
+    } catch (e) {
+      // NOTE: fail open: Redis being down must not block a refresh; the course row lock in syncRoster still serializes syncs
+      this.logger.error(`Refresh rate limit unavailable: ${describeError(e)}`);
+    }
+    // NOTE: a failed DEL is ignored; the stamp then just expires after 60 s
+    const clear = () => db.del(key).catch(() => undefined);
+    let result: RefreshRosterResponse;
+    try {
+      result = await this.syncRoster(course);
+    } catch (e) {
+      await clear();
+      throw e;
+    }
+    if (result.message === RELINKED) await clear();
+    return result;
+  }
+
+  // Tests: deletes every refresh stamp (only keys under koh:refresh:, never a flush of the shared Redis)
+  async resetRateLimit(): Promise<void> {
+    const db = this.redis.getClient('db');
+    const keys: string[] = [];
+    let cursor = '0';
+    do {
+      const [next, batch] = await db.scan(cursor, 'MATCH', 'koh:refresh:*');
+      keys.push(...batch);
+      cursor = next;
+    } while (cursor !== '0');
+    if (keys.length) await db.del(...keys);
   }
 }

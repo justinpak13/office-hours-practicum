@@ -7,10 +7,16 @@ import { ProfileService } from '../profile/profile.service';
 import { CourseController } from './course.controller';
 import { CourseService } from './course.service';
 import { HeatmapService } from './heatmap.service';
+import { KhouryAdminModule } from '../khoury-admin/khoury-admin.module';
 
 @Module({
   controllers: [CourseController],
-  imports: [QueueModule, LoginModule, CacheModule.register()],
+  imports: [
+    QueueModule,
+    LoginModule,
+    CacheModule.register(),
+    KhouryAdminModule,
+  ],
   providers: [
     LoginCourseService,
     ProfileService,

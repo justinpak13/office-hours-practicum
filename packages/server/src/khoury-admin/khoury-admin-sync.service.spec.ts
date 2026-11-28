@@ -24,6 +24,7 @@ import {
   normalizeEmail,
 } from './khoury-admin-sync.service';
 import { KhouryAdminClient } from './khoury-admin.client';
+import { RedisService } from '../redis/redis.module';
 import { KhouryAdminError } from './khoury-admin.types';
 
 describe('KhouryAdminSyncService', () => {
@@ -45,6 +46,7 @@ describe('KhouryAdminSyncService', () => {
         LoginCourseService,
         ConfigService,
         { provide: KhouryAdminClient, useValue: client },
+        { provide: RedisService, useValue: {} },
       ],
     }).compile();
     service = module.get(KhouryAdminSyncService);
