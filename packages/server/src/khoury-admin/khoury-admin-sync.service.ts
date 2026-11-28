@@ -1,5 +1,6 @@
 import { RefreshRosterResponse, Role } from '@koh/common';
 import { ConsoleLogger, Injectable } from '@nestjs/common';
+import { randomBytes } from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { DataSource, EntityManager, In, IsNull, Not } from 'typeorm';
@@ -10,7 +11,7 @@ import { ProfSectionGroupsModel } from '../login/prof-section-groups.entity';
 import { UserCourseModel } from '../profile/user-course.entity';
 import { QuestionGroupModel } from '../question/question-group.entity';
 import { UserModel } from '../profile/user.entity';
-import { RedisService } from '../redis/redis.module';
+import { RELEASE_LOCK, RedisService } from '../redis/redis.module';
 import { KhouryAdminClient } from './khoury-admin.client';
 import { KhouryAdminError, RosterResponse } from './khoury-admin.types';
 
@@ -621,8 +622,9 @@ export class KhouryAdminSyncService {
       return { status: 'failed', message: NOT_LINKED };
     const db = this.redisService.getClient('db');
     const key = `koh:refresh:${courseId}`;
+    const token = randomBytes(16).toString('hex');
     try {
-      if ((await db.set(key, '1', 'PX', 60_000, 'NX')) !== 'OK')
+      if ((await db.set(key, token, 'PX', 60_000, 'NX')) !== 'OK')
         return {
           status: 'skipped',
           message: 'Roster was refreshed less than a minute ago',
@@ -631,8 +633,9 @@ export class KhouryAdminSyncService {
       // NOTE: fail open: Redis being down must not block a refresh; the course row lock in syncRoster still serializes syncs
       this.logger.error(`Refresh rate limit unavailable: ${describeError(e)}`);
     }
-    // NOTE: a failed DEL is ignored; the stamp then just expires after 60 s
-    const clear = () => db.del(key).catch(() => undefined);
+    // NOTE: compare-and-delete: a sync that ran past 60 s must not delete the stamp a later request set. A failed delete is ignored; the stamp then just expires after 60 s
+    const clear = () =>
+      db.eval(RELEASE_LOCK, 1, key, token).catch(() => undefined);
     let result: RefreshRosterResponse;
     try {
       result = await this.syncRoster(course);

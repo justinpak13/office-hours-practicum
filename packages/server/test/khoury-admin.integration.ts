@@ -353,6 +353,17 @@ describe('POST /courses/:id/refresh_roster (stub)', () => {
     );
   });
 
+  it("a throw after the stamp expired and was re-set by another request leaves that request's stamp", async () => {
+    const { course, user } = await member(Role.TA, 'sg_120271000000000001');
+    jest.spyOn(refreshSync, 'syncRoster').mockImplementationOnce(async () => {
+      // NOTE: simulates a sync running past 60 s: the stamp expired and another request set its own
+      await redis.getClient('db').set(key(course.id), 'other', 'PX', 60000);
+      throw new HttpException('teapot', 418);
+    });
+    await refresh(course.id, user.id).expect(418);
+    expect(await redis.getClient('db').get(key(course.id))).toBe('other');
+  });
+
   it('a re-link result clears the stamp', async () => {
     const { course, user } = await member(Role.TA, 'sg_120271000000000001');
     const relinked = {
