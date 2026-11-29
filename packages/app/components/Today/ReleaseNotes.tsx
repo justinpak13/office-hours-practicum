@@ -1,9 +1,15 @@
 import { API } from "@koh/api-client";
-import { Modal, notification } from "antd";
-import { ReactElement, useState } from "react";
+import { ReactElement, useEffect, useState } from "react";
 import { BlockMapType, NotionRenderer } from "react-notion";
+import { toast } from "sonner";
 import useSWR from "swr";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 export default function ReleaseNotes(): ReactElement {
   const [releaseNotesLastSeen, setReleaseNotesLastSeen] = useLocalStorage(
@@ -15,26 +21,26 @@ export default function ReleaseNotes(): ReactElement {
     API.releaseNotes.get()
   );
 
-  if (
+  const hasNewNotes =
     (!releaseNotesLastSeen && data?.lastUpdatedUnixTime) ||
-    new Date(releaseNotesLastSeen) < new Date(data?.lastUpdatedUnixTime)
-  ) {
-    notification.open({
-      message: "We've got new features/bug fixes",
-      type: "info",
-      duration: 0,
+    new Date(releaseNotesLastSeen) < new Date(data?.lastUpdatedUnixTime);
+
+  // Was antd notification.open (it stayed until clicked). A toast that stays
+  // until dismissed, with a button for the notes. In an effect, not during
+  // render, so it isn't shown more than once.
+  useEffect(() => {
+    if (!hasNewNotes) return;
+    toast("We've got new features/bug fixes", {
       description: "Click to see what's new!",
-      className: "clickable-notification hide-in-percy",
-      style: {
-        cursor: "pointer",
-      },
-      onClick: () => {
-        setShowReleaseNotes(true);
-        notification.destroy();
+      duration: Infinity,
+      className: "hide-in-percy",
+      action: {
+        label: "See what's new",
+        onClick: () => setShowReleaseNotes(true),
       },
     });
     setReleaseNotesLastSeen(new Date());
-  }
+  }, [hasNewNotes, setReleaseNotesLastSeen]);
 
   const openLinksInNewTab = (e) => {
     if (e.target.className === "notion-link") {
@@ -46,19 +52,18 @@ export default function ReleaseNotes(): ReactElement {
   return (
     <div onClick={openLinksInNewTab}>
       {data?.releaseNotes ? (
-        <Modal
-          title={"Release Notes"}
-          visible={showReleaseNotes}
-          bodyStyle={{ padding: "0px 24px" }}
-          footer={
-            <>
-            </>
-          }
-          width={625}
-          onCancel={() => setShowReleaseNotes(false)}
-        >
-          <NotionRenderer blockMap={data.releaseNotes as BlockMapType} />
-        </Modal>
+        // Was an antd Modal, 625px wide, with no footer
+        <Dialog open={showReleaseNotes} onOpenChange={setShowReleaseNotes}>
+          <DialogContent
+            className="max-h-[85vh] max-w-[625px] overflow-y-auto"
+            aria-describedby={undefined}
+          >
+            <DialogHeader>
+              <DialogTitle>Release Notes</DialogTitle>
+            </DialogHeader>
+            <NotionRenderer blockMap={data.releaseNotes as BlockMapType} />
+          </DialogContent>
+        </Dialog>
       ) : null}
     </div>
   );
