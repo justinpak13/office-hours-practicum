@@ -1,14 +1,24 @@
-import { ReactElement } from "react";
-import Modal from "antd/lib/modal/Modal";
-import { Switch, Input, Form } from "antd";
+import { ReactElement, useEffect, useRef } from "react";
+import { Controller, useForm } from "react-hook-form";
 import styled from "styled-components";
 import { API } from "@koh/api-client";
 import { useQueue } from "../../../hooks/useQueue";
 import { UpdateQueueParams } from "@koh/common";
 import { pick } from "lodash";
-import { buttonDataCy } from "../../../utils/buttonDataCy";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 
-const NotesInput = styled(Input.TextArea)`
+// Same border as the antd TextArea it replaces
+const NotesInput = styled(Textarea)`
   border-radius: 6px;
   border: 1px solid #b8c4ce;
 `;
@@ -19,13 +29,39 @@ interface EditQueueModalProps {
   onClose: () => void;
 }
 
+type EditQueueValues = { notes: string; allowQuestions: boolean };
+
+// antd's form label: 32px line, normal weight, then ":" and a gap
+const labelClass =
+  "shrink-0 text-sm font-normal leading-8 after:ml-0.5 after:mr-2 after:content-[':']";
+
 export function EditQueueModal({
   queueId,
   visible,
   onClose,
 }: EditQueueModalProps): ReactElement {
   const { queue, mutateQueue } = useQueue(queueId);
-  const [form] = Form.useForm();
+  // The antd form had no validation rules, so no schema is needed here
+  const form = useForm<EditQueueValues>({
+    defaultValues: { notes: "", allowQuestions: true },
+  });
+
+  // Fill the form from the queue when the popup opens, and only then: the
+  // queue refreshes in the background, which mustn't wipe what's being typed.
+  // Notes can be null.
+  const filledForThisOpen = useRef(false);
+  useEffect(() => {
+    if (visible && queue && !filledForThisOpen.current) {
+      form.reset({
+        notes: queue.notes ?? "",
+        allowQuestions: queue.allowQuestions,
+      });
+      filledForThisOpen.current = true;
+    }
+    if (!visible) {
+      filledForThisOpen.current = false;
+    }
+  }, [visible, queue, form]);
 
   const editQueue = async (updateQueue: UpdateQueueParams) => {
     const newQueue = { ...queue, ...updateQueue };
@@ -37,38 +73,78 @@ export function EditQueueModal({
     mutateQueue();
   };
 
+  const onSubmit = form.handleSubmit(async (values) => {
+    await editQueue(values);
+    onClose();
+  });
+
   return (
-    <Modal
-      title="Edit Queue Details"
-      visible={visible}
-      // On the modal's wrapper, which is hidden when the modal closes
-      wrapProps={{ "data-cy": "edit-queue-modal" }}
-      okButtonProps={buttonDataCy("edit-queue-submit")}
-      onCancel={onClose}
-      onOk={async () => {
-        const value = await form.validateFields();
-        await editQueue(value);
-        onClose();
-      }}
-    >
-      {queue && (
-        <Form form={form} initialValues={queue}>
-          <Form.Item label="Queue Notes" name="notes">
-            <NotesInput
-              allowClear={true}
-              placeholder={""}
-              data-cy="queue-notes-input"
-            />
-          </Form.Item>
-          <Form.Item
-            label="Allow New Questions"
-            name="allowQuestions"
-            valuePropName="checked"
+    // Was an antd Modal with OK / Cancel
+    <Dialog open={visible} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        data-cy="edit-queue-modal"
+        className="max-w-[520px]"
+        aria-describedby={undefined}
+      >
+        <DialogHeader>
+          <DialogTitle>Edit Queue Details</DialogTitle>
+        </DialogHeader>
+        {queue && (
+          // OK sits outside the form, so Enter in the notes adds a new line
+          // instead of saving (as with the antd form)
+          // antd's horizontal form: "Label:" on the left, the field beside it
+          <form className="space-y-6" onSubmit={(e) => e.preventDefault()}>
+            <div className="flex items-start">
+              <Label htmlFor="edit-queue-notes" className={labelClass}>
+                Queue Notes
+              </Label>
+              <Controller
+                control={form.control}
+                name="notes"
+                render={({ field }) => (
+                  <NotesInput
+                    id="edit-queue-notes"
+                    data-cy="queue-notes-input"
+                    rows={2}
+                    // antd's 2-row TextArea: 52px (22px lines, 4px padding)
+                    className="h-[52px] min-h-[52px] flex-1 px-[11px] py-1 leading-[22px]"
+                    {...field}
+                  />
+                )}
+              />
+            </div>
+            <div className="flex items-center">
+              <Label htmlFor="edit-queue-allow" className={labelClass}>
+                Allow New Questions
+              </Label>
+              <Controller
+                control={form.control}
+                name="allowQuestions"
+                render={({ field }) => (
+                  <Switch
+                    id="edit-queue-allow"
+                    data-cy="allow-questions-toggle"
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                  />
+                )}
+              />
+            </div>
+          </form>
+        )}
+        <DialogFooter className="max-sm:gap-2">
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            data-cy="edit-queue-submit"
+            onClick={onSubmit}
+            disabled={form.formState.isSubmitting}
           >
-            <Switch data-cy="allow-questions-toggle" />
-          </Form.Item>
-        </Form>
-      )}
-    </Modal>
+            OK
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

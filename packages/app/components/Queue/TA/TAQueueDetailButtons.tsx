@@ -1,11 +1,3 @@
-import {
-  CheckOutlined,
-  CloseOutlined,
-  DeleteOutlined,
-  PhoneOutlined,
-  QuestionOutlined,
-  UndoOutlined,
-} from "@ant-design/icons";
 import { API } from "@koh/api-client";
 import {
   AlertType,
@@ -16,8 +8,17 @@ import {
   QuestionStatus,
   RephraseQuestionPayload,
 } from "@koh/common";
-import { message, Popconfirm, Tooltip } from "antd";
-import React, { ReactElement, useCallback } from "react";
+import {
+  Check,
+  Phone,
+  QuestionMark,
+  Trash2,
+  Undo2,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+import React, { ReactElement, ReactNode, useCallback } from "react";
+import { toast } from "sonner";
 import { useDefaultMessage } from "../../../hooks/useDefaultMessage";
 import { useQuestions } from "../../../hooks/useQuestions";
 import { useTAInQueueInfo } from "../../../hooks/useTAInQueueInfo";
@@ -31,10 +32,93 @@ import {
 } from "../Banner";
 import { useTeams } from "../../../hooks/useTeams";
 import { useHotkeys } from "react-hotkeys-hook";
-import { buttonDataCy } from "../../../utils/buttonDataCy";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 const PRORITY_QUEUED_MESSAGE_TEXT =
   "This student has been temporarily removed from the queue. They must select to rejoin the queue and will then be placed in the Priority Queue.";
+
+// A lucide icon in the "anticon" span that Banner's circle buttons centre
+function ButtonIcon({ icon: Icon }: { icon: LucideIcon }): ReactElement {
+  return (
+    <span className="anticon">
+      <Icon className="size-[18px]" aria-hidden />
+    </span>
+  );
+}
+
+// Tooltip around a button. The span gets the hover even while the button is
+// disabled (antd needed the same span).
+function WithTooltip({
+  tooltip,
+  children,
+}: {
+  tooltip: ReactNode;
+  children: ReactElement;
+}): ReactElement {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="inline-block">{children}</span>
+      </TooltipTrigger>
+      <TooltipContent>{tooltip}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+// Was antd Popconfirm: the button asks "Are you sure…" with No / Yes.
+// confirmDataCy goes on Yes, which the Cypress tests click.
+function ConfirmButton({
+  tooltip,
+  title,
+  confirmDataCy,
+  onConfirm,
+  children,
+}: {
+  tooltip: ReactNode;
+  title: string;
+  confirmDataCy: string;
+  onConfirm: () => void | Promise<void>;
+  children: ReactElement;
+}): ReactElement {
+  return (
+    <AlertDialog>
+      <WithTooltip tooltip={tooltip}>
+        <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>
+      </WithTooltip>
+      <AlertDialogContent
+        // There's no description, only the title; this tells Radix so
+        aria-describedby={undefined}
+        // Don't move focus back to the button on close: that reopened its
+        // tooltip, which then stayed open
+        onCloseAutoFocus={(e) => e.preventDefault()}
+      >
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>No</AlertDialogCancel>
+          <AlertDialogAction data-cy={confirmDataCy} onClick={onConfirm}>
+            Yes
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
 
 export default function TAQueueDetailButtons({
   courseId,
@@ -76,7 +160,7 @@ export default function TAQueueDetailButtons({
         targetUserId: question.creator.id,
       });
       await mutateQuestions();
-      message.success("Successfully asked student to rephrase their question.");
+      toast.success("Successfully asked student to rephrase their question.");
     } catch (e) {
       //If the ta creates an alert that already exists the error is caught and nothing happens
     }
@@ -108,49 +192,46 @@ export default function TAQueueDetailButtons({
   if (question.status === OpenQuestionStatus.Helping) {
     return (
       <>
-        <Popconfirm
+        <ConfirmButton
+          tooltip="Requeue Student"
           title="Are you sure you want to send this student back to the queue?"
-          okText="Yes"
-          okButtonProps={buttonDataCy("requeue-confirm")}
-          cancelText="No"
+          confirmDataCy="requeue-confirm"
           onConfirm={async () => {
-            message.success(PRORITY_QUEUED_MESSAGE_TEXT, 2);
+            toast.success(PRORITY_QUEUED_MESSAGE_TEXT, { duration: 2000 });
             await changeStatus(LimboQuestionStatus.ReQueueing);
           }}
         >
-          <Tooltip title="Requeue Student">
-            <RequeueButton
-              icon={<UndoOutlined />}
-              data-cy="requeue-student-button"
-            />
-          </Tooltip>
-        </Popconfirm>
-        <Popconfirm
+          <RequeueButton
+            aria-label="Requeue student"
+            icon={<ButtonIcon icon={Undo2} />}
+            data-cy="requeue-student-button"
+          />
+        </ConfirmButton>
+        <ConfirmButton
+          tooltip="Can't Find"
           title="Are you sure you can't find this student?"
-          okText="Yes"
-          okButtonProps={buttonDataCy("cant-find-confirm")}
-          cancelText="No"
+          confirmDataCy="cant-find-confirm"
           onConfirm={async () => {
-            message.success(PRORITY_QUEUED_MESSAGE_TEXT, 2);
+            toast.success(PRORITY_QUEUED_MESSAGE_TEXT, { duration: 2000 });
             await changeStatus(LimboQuestionStatus.CantFind);
             await API.questions.notify(question.id);
           }}
         >
-          <Tooltip title="Can't Find">
-            <CantFindButton
-              shape="circle"
-              icon={<CloseOutlined />}
-              data-cy="cant-find-button"
-            />
-          </Tooltip>
-        </Popconfirm>
-        <Tooltip title="Finish Helping">
+          <CantFindButton
+            shape="circle"
+            aria-label="Can't find student"
+            icon={<ButtonIcon icon={X} />}
+            data-cy="cant-find-button"
+          />
+        </ConfirmButton>
+        <WithTooltip tooltip="Finish Helping">
           <FinishHelpingButton
-            icon={<CheckOutlined />}
+            aria-label="Finish helping"
+            icon={<ButtonIcon icon={Check} />}
             onClick={() => changeStatus(ClosedQuestionStatus.Resolved)}
             data-cy="finish-helping-button"
           />
-        </Tooltip>
+        </WithTooltip>
       </>
     );
   } else {
@@ -185,56 +266,47 @@ export default function TAQueueDetailButtons({
     })();
     return (
       <>
-        <Popconfirm
+        {/* Disabled until checked in: the dialog can't open then, and the
+            tooltip says why */}
+        <ConfirmButton
+          tooltip={
+            isCheckedIn
+              ? "Remove From Queue"
+              : "You must check in to remove students from the queue"
+          }
           title="Are you sure you want to delete this question from the queue?"
-          disabled={!isCheckedIn}
-          okText="Yes"
-          okButtonProps={buttonDataCy("remove-from-queue-confirm")}
-          cancelText="No"
+          confirmDataCy="remove-from-queue-confirm"
           onConfirm={async () => {
             await deleteQuestion();
           }}
         >
-          <Tooltip
-            title={
-              isCheckedIn
-                ? "Remove From Queue"
-                : "You must check in to remove students from the queue"
-            }
-          >
-            <span>
-              {/* This span is a workaround for tooltip-on-disabled-button 
-              https://github.com/ant-design/ant-design/issues/9581#issuecomment-599668648 */}
-              <BannerDangerButton
-                shape="circle"
-                icon={<DeleteOutlined />}
-                data-cy="remove-from-queue"
-                disabled={!isCheckedIn}
-              />
-            </span>
-          </Tooltip>
-        </Popconfirm>
-        <Tooltip title={rephraseTooltip}>
-          <span>
-            <BannerOrangeButton
-              shape="circle"
-              icon={<QuestionOutlined />}
-              onClick={sendRephraseAlert}
-              data-cy="request-rephrase-question"
-              disabled={!canRephrase}
-            />
-          </span>
-        </Tooltip>
-        <Tooltip title={helpTooltip}>
-          <span>
-            <BannerPrimaryButton
-              icon={<PhoneOutlined />}
-              onClick={() => helpStudent()}
-              disabled={!canHelp}
-              data-cy="help-student"
-            />
-          </span>
-        </Tooltip>
+          <BannerDangerButton
+            shape="circle"
+            aria-label="Remove from queue"
+            icon={<ButtonIcon icon={Trash2} />}
+            data-cy="remove-from-queue"
+            disabled={!isCheckedIn}
+          />
+        </ConfirmButton>
+        <WithTooltip tooltip={rephraseTooltip}>
+          <BannerOrangeButton
+            shape="circle"
+            aria-label="Ask to rephrase"
+            icon={<ButtonIcon icon={QuestionMark} />}
+            onClick={sendRephraseAlert}
+            data-cy="request-rephrase-question"
+            disabled={!canRephrase}
+          />
+        </WithTooltip>
+        <WithTooltip tooltip={helpTooltip}>
+          <BannerPrimaryButton
+            aria-label="Help student"
+            icon={<ButtonIcon icon={Phone} />}
+            onClick={() => helpStudent()}
+            disabled={!canHelp}
+            data-cy="help-student"
+          />
+        </WithTooltip>
       </>
     );
   }
