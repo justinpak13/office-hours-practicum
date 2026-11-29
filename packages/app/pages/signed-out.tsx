@@ -21,8 +21,13 @@ export default function SignedOut(): ReactElement {
       <ContentContainer>
         <h1>You have signed out</h1>
         <p>Sign in again to get back to your office hours.</p>
-        {/* A link styled as the primary button (was antd Button href) */}
-        <Button asChild className="text-primary-foreground">
+        {/* A link styled as the primary button (was antd Button href). The
+            hover/active colours stop antd's global a:hover from turning the
+            text blue */}
+        <Button
+          asChild
+          className="text-primary-foreground hover:text-primary-foreground active:text-primary-foreground"
+        >
           <a href="/">Sign in</a>
         </Button>
       </ContentContainer>
