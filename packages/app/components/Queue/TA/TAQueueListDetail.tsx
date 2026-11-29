@@ -178,7 +178,9 @@ export default function TAQueueListDetail({
       }
     }
     prevWaitingCountRef.current = totalWaiting;
-  }, [totalWaiting]);
+    // soundEnabled is listed too (react-hooks lint). Toggling it re-runs this
+    // with the same count, so it never plays a sound by itself.
+  }, [totalWaiting, soundEnabled]);
 
   const hasUnresolvedRephraseAlert = questions?.unresolvedAlerts
     ?.map((payload) => (payload as RephraseQuestionPayload).questionId)
