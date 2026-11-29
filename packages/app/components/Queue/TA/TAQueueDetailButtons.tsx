@@ -99,7 +99,13 @@ function ConfirmButton({
       <WithTooltip tooltip={tooltip}>
         <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>
       </WithTooltip>
-      <AlertDialogContent>
+      <AlertDialogContent
+        // There's no description, only the title; this tells Radix so
+        aria-describedby={undefined}
+        // Don't move focus back to the button on close: that reopened its
+        // tooltip, which then stayed open
+        onCloseAutoFocus={(e) => e.preventDefault()}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
         </AlertDialogHeader>
@@ -196,6 +202,7 @@ export default function TAQueueDetailButtons({
           }}
         >
           <RequeueButton
+            aria-label="Requeue student"
             icon={<ButtonIcon icon={Undo2} />}
             data-cy="requeue-student-button"
           />
@@ -212,12 +219,14 @@ export default function TAQueueDetailButtons({
         >
           <CantFindButton
             shape="circle"
+            aria-label="Can't find student"
             icon={<ButtonIcon icon={X} />}
             data-cy="cant-find-button"
           />
         </ConfirmButton>
         <WithTooltip tooltip="Finish Helping">
           <FinishHelpingButton
+            aria-label="Finish helping"
             icon={<ButtonIcon icon={Check} />}
             onClick={() => changeStatus(ClosedQuestionStatus.Resolved)}
             data-cy="finish-helping-button"
@@ -273,6 +282,7 @@ export default function TAQueueDetailButtons({
         >
           <BannerDangerButton
             shape="circle"
+            aria-label="Remove from queue"
             icon={<ButtonIcon icon={Trash2} />}
             data-cy="remove-from-queue"
             disabled={!isCheckedIn}
@@ -281,6 +291,7 @@ export default function TAQueueDetailButtons({
         <WithTooltip tooltip={rephraseTooltip}>
           <BannerOrangeButton
             shape="circle"
+            aria-label="Ask to rephrase"
             icon={<ButtonIcon icon={QuestionMark} />}
             onClick={sendRephraseAlert}
             data-cy="request-rephrase-question"
@@ -289,6 +300,7 @@ export default function TAQueueDetailButtons({
         </WithTooltip>
         <WithTooltip tooltip={helpTooltip}>
           <BannerPrimaryButton
+            aria-label="Help student"
             icon={<ButtonIcon icon={Phone} />}
             onClick={() => helpStudent()}
             disabled={!canHelp}

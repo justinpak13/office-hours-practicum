@@ -103,10 +103,6 @@ export const CircleButton = React.forwardRef<
     </CircleButtonBase>
   );
 });
-// antd's Tooltip only shows on a disabled button it recognises as its own
-// (it wraps it in a span). The TA screens rely on that ("You must check in to
-// help students!"), so keep the flag until SH-06 replaces their antd Tooltips.
-(CircleButton as unknown as { __ANT_BUTTON: boolean }).__ANT_BUTTON = true;
 
 /**
  * Buttons to be used in the banner
