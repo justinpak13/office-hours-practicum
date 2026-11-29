@@ -5,6 +5,7 @@ import {
   GetCourseResponse,
   GetCourseUserInfoResponse,
   QueuePartial,
+  RefreshRosterResponse,
   RegisterCourseParams,
   Role,
   TACheckinTimesResponse,
@@ -44,7 +45,10 @@ import { QueueCleanService } from '../queue/queue-clean/queue-clean.service';
 import { QueueSSEService } from '../queue/queue-sse.service';
 import { CourseService } from './course.service';
 import { HeatmapService } from './heatmap.service';
-import { lockMembership } from '../khoury-admin/khoury-admin-sync.service';
+import {
+  KhouryAdminSyncService,
+  lockMembership,
+} from '../khoury-admin/khoury-admin-sync.service';
 import { CourseSectionMappingModel } from 'login/course-section-mapping.entity';
 
 @Controller('courses')
@@ -56,6 +60,7 @@ export class CourseController {
     private queueSSEService: QueueSSEService,
     private heatmapService: HeatmapService,
     private courseService: CourseService,
+    private khouryAdminSync: KhouryAdminSyncService,
   ) {}
 
   @Get(':id')
@@ -548,6 +553,15 @@ export class CourseController {
       name: user.name,
       email: user.email,
     };
+  }
+
+  @Post(':id/refresh_roster')
+  @UseGuards(JwtAuthGuard, CourseRolesGuard)
+  @Roles(Role.PROFESSOR, Role.TA)
+  async refreshRoster(
+    @Param('id') courseId: number,
+  ): Promise<RefreshRosterResponse> {
+    return this.khouryAdminSync.refreshRoster(courseId);
   }
 
   @Delete(':id/update_override')

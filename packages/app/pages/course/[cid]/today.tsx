@@ -5,7 +5,7 @@ import moment from "moment";
 import Head from "next/head";
 import { useRouter } from "next/router";
 import dynamic from "next/dynamic";
-import React, { ReactElement } from "react";
+import React, { ReactElement, useState } from "react";
 import styled from "styled-components";
 import { StandardPageContainer } from "../../../components/common/PageContainer";
 import NavBar from "../../../components/Nav/NavBar";
@@ -22,6 +22,9 @@ import { useCourse } from "../../../hooks/useCourse";
 import { useRoleInCourse } from "../../../hooks/useRoleInCourse";
 import PopularTimes from "../../../components/Today/PopularTimes/PopularTimes";
 import { orderBy } from "lodash";
+import { toast } from "sonner";
+import { mutate } from "swr";
+import { Button } from "@/components/ui/button";
 
 const Container = styled.div`
   margin-top: 32px;
@@ -69,6 +72,25 @@ export default function Today(): ReactElement {
   const { cid } = router.query;
   const role = useRoleInCourse(Number(cid));
   const { course, mutateCourse } = useCourse(Number(cid));
+  const [refreshing, setRefreshing] = useState(false);
+
+  const refreshRoster = async (): Promise<void> => {
+    setRefreshing(true);
+    try {
+      const { status, message } = await API.course.refreshRoster(Number(cid));
+      if (status === "updated") {
+        toast.success("Roster updated");
+        // NOTE: the sync may have changed this user's own role, so refetch it with the course
+        mutate(`api/v1/profile`);
+        mutateCourse();
+      } else if (status === "unchanged") toast.success("No changes");
+      else toast.error(message);
+    } catch {
+      toast.error("Couldn't refresh the roster. Please try again.");
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const sortByProfOrder = role == Role.PROFESSOR ? "desc" : "asc";
   const sortedQueues =
@@ -118,6 +140,17 @@ export default function Today(): ReactElement {
                   for this course
                 </i>
               </div>
+              {(role === Role.PROFESSOR || role === Role.TA) && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="ml-auto"
+                  disabled={refreshing}
+                  onClick={refreshRoster}
+                >
+                  Refresh roster
+                </Button>
+              )}
             </div>
             {course?.queues?.length === 0 ? (
               <h1 style={{ paddingTop: "100px" }}>

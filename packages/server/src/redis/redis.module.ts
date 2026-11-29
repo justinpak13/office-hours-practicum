@@ -4,7 +4,7 @@ import { randomBytes } from 'crypto';
 
 export type RedisClientName = 'pub' | 'sub' | 'db';
 
-const RELEASE_LOCK =
+export const RELEASE_LOCK =
   "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end";
 
 @Injectable()

@@ -1,4 +1,6 @@
 import { Role } from '@koh/common';
+import { HttpException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { Server } from 'http';
 import { AddressInfo } from 'net';
@@ -6,12 +8,18 @@ import * as path from 'path';
 import { DataSource } from 'typeorm';
 import { CourseModel } from '../src/course/course.entity';
 import { KhouryAdminModule } from '../src/khoury-admin/khoury-admin.module';
-import { RedisModule } from '../src/redis/redis.module';
+import { RedisModule, RedisService } from '../src/redis/redis.module';
 import { KhouryAdminSyncService } from '../src/khoury-admin/khoury-admin-sync.service';
+import { KhouryAdminClient } from '../src/khoury-admin/khoury-admin.client';
+import { LoginCourseService } from '../src/login/login-course.service';
 import { CourseSectionMappingModel } from '../src/login/course-section-mapping.entity';
 import { UserCourseModel } from '../src/profile/user-course.entity';
 import { UserModel } from '../src/profile/user.entity';
-import { CourseFactory, UserFactory } from './util/factories';
+import {
+  CourseFactory,
+  UserCourseFactory,
+  UserFactory,
+} from './util/factories';
 import { CourseModule } from '../src/course/course.module';
 import { ProfSectionGroupsModel } from '../src/login/prof-section-groups.entity';
 import { SemesterFactory } from './util/factories';
@@ -209,5 +217,191 @@ describe('POST /courses/register_courses with roster pull (stub)', () => {
         })
       ).role,
     ).toBe(Role.STUDENT);
+  });
+});
+
+// NOTE: the real sync service behind the T16 route; only the login-time syncIfDue stays stubbed
+describe('POST /courses/:id/refresh_roster (stub)', () => {
+  let refreshSync: KhouryAdminSyncService;
+  let redis: RedisService;
+  const supertest = setupIntegrationTest(CourseModule, (t) =>
+    t.overrideProvider(KhouryAdminSyncService).useFactory({
+      factory: (
+        ...deps: ConstructorParameters<typeof KhouryAdminSyncService>
+      ) => {
+        refreshSync = new KhouryAdminSyncService(...deps);
+        redis = deps[4];
+        refreshSync.syncIfDue = () => Promise.resolve();
+        return refreshSync;
+      },
+      inject: [
+        KhouryAdminClient,
+        ConfigService,
+        LoginCourseService,
+        DataSource,
+        RedisService,
+      ],
+    }),
+  );
+  let stub: Server;
+
+  beforeAll(async () => {
+    stub = createStubServer(dataDir, {});
+    await new Promise<void>((r) => stub.listen(0, '127.0.0.1', r));
+    process.env.KHOURY_ADMIN_URL = `http://127.0.0.1:${
+      (stub.address() as AddressInfo).port
+    }`;
+  });
+  afterAll(() => new Promise((r) => stub.close(r)));
+  // NOTE: synchronize(true) resets ids, so every test's course is id 1
+  beforeEach(() => refreshSync.resetRateLimit());
+
+  const member = async (role: Role, khourySectionGroupId?: string) => {
+    const course = await CourseFactory.create({ khourySectionGroupId });
+    const user = await UserFactory.create({
+      email: 'stenzel.w@northeastern.edu',
+      nuid: '000000006',
+      keycloakSub: 'sub-000000006',
+    });
+    await UserCourseFactory.create({ user, course, role });
+    return { course, user };
+  };
+  const refresh = (courseId: number, userId: number) =>
+    supertest({ userId }).post(`/courses/${courseId}/refresh_roster`);
+
+  it('a TA refresh applies the roster, and a second call within 60 s is skipped', async () => {
+    const { course, user } = await member(Role.TA, 'sg_120271000000000001');
+    const first = await refresh(course.id, user.id).expect(201);
+    expect(first.body).toEqual({
+      status: 'updated',
+      message: 'Roster updated',
+    });
+    const second = await refresh(course.id, user.id).expect(201);
+    expect(second.body).toEqual({
+      status: 'skipped',
+      message: 'Roster was refreshed less than a minute ago',
+    });
+  });
+
+  // NOTE: also fails if beforeEach stops resetting the rate limit, since this course is id 1 too
+  it('a professor refresh of a linked course is updated', async () => {
+    const { course, user } = await member(
+      Role.PROFESSOR,
+      'sg_120271000000000001',
+    );
+    expect((await refresh(course.id, user.id).expect(201)).body).toEqual({
+      status: 'updated',
+      message: 'Roster updated',
+    });
+  });
+
+  it('rejects a student', async () => {
+    const { course, user } = await member(
+      Role.STUDENT,
+      'sg_120271000000000001',
+    );
+    await refresh(course.id, user.id).expect(401);
+  });
+
+  it('an unlinked course fails with a message and records nothing', async () => {
+    const { course, user } = await member(Role.PROFESSOR);
+    const failed = {
+      status: 'failed',
+      message: "Course isn't linked to Khoury Admin yet",
+    };
+    expect((await refresh(course.id, user.id).expect(201)).body).toEqual(
+      failed,
+    );
+    // NOTE: not skipped: the failed call didn't start the 60 s window
+    expect((await refresh(course.id, user.id).expect(201)).body).toEqual(
+      failed,
+    );
+  });
+
+  const key = (courseId: number) => `koh:refresh:${courseId}`;
+  const stamped = async (courseId: number) =>
+    (await redis.getClient('db').exists(key(courseId))) === 1;
+  const skipped = {
+    status: 'skipped',
+    message: 'Roster was refreshed less than a minute ago',
+  };
+
+  it('the stamp lives in Redis, so a stamp set by another instance gives skipped', async () => {
+    const { course, user } = await member(Role.TA, 'sg_120271000000000001');
+    await redis.getClient('db').set(key(course.id), '1', 'PX', 60000);
+    expect((await refresh(course.id, user.id).expect(201)).body).toEqual(
+      skipped,
+    );
+    // NOTE: and once the key is gone (expired, or deleted elsewhere) the next refresh runs and sets it again
+    await redis.getClient('db').del(key(course.id));
+    expect((await refresh(course.id, user.id).expect(201)).body.status).toBe(
+      'updated',
+    );
+    expect(await stamped(course.id)).toBe(true);
+  });
+
+  it('a sync that throws clears the stamp, so an immediate retry runs', async () => {
+    const { course, user } = await member(Role.TA, 'sg_120271000000000001');
+    jest
+      .spyOn(refreshSync, 'syncRoster')
+      .mockRejectedValueOnce(new HttpException('teapot', 418));
+    // NOTE: 418, not 500: the original error is rethrown after the stamp is cleared
+    await refresh(course.id, user.id).expect(418);
+    expect(await stamped(course.id)).toBe(false);
+    expect((await refresh(course.id, user.id).expect(201)).body.status).toBe(
+      'updated',
+    );
+  });
+
+  it("a throw after the stamp expired and was re-set by another request leaves that request's stamp", async () => {
+    const { course, user } = await member(Role.TA, 'sg_120271000000000001');
+    jest.spyOn(refreshSync, 'syncRoster').mockImplementationOnce(async () => {
+      // NOTE: simulates a sync running past 60 s: the stamp expired and another request set its own
+      await redis.getClient('db').set(key(course.id), 'other', 'PX', 60000);
+      throw new HttpException('teapot', 418);
+    });
+    await refresh(course.id, user.id).expect(418);
+    expect(await redis.getClient('db').get(key(course.id))).toBe('other');
+  });
+
+  it('a re-link result clears the stamp', async () => {
+    const { course, user } = await member(Role.TA, 'sg_120271000000000001');
+    const relinked = {
+      status: 'failed',
+      message: 'Course was re-linked, try again',
+    } as const;
+    jest.spyOn(refreshSync, 'syncRoster').mockResolvedValueOnce(relinked);
+    expect((await refresh(course.id, user.id).expect(201)).body).toEqual(
+      relinked,
+    );
+    expect(await stamped(course.id)).toBe(false);
+  });
+
+  it('a Khoury Admin failure keeps the stamp', async () => {
+    // NOTE: moved group, the stub has no roster for it (404)
+    const { course, user } = await member(Role.TA, 'sg_220271000350000001');
+    expect((await refresh(course.id, user.id).expect(201)).body).toEqual({
+      status: 'failed',
+      message: "Couldn't reach Khoury Admin, kept the current roster",
+    });
+    expect(await stamped(course.id)).toBe(true);
+    expect((await refresh(course.id, user.id).expect(201)).body).toEqual(
+      skipped,
+    );
+  });
+
+  it('a Redis error lets the refresh run and logs once', async () => {
+    const { course, user } = await member(Role.TA, 'sg_120271000000000001');
+    jest
+      .spyOn(redis.getClient('db'), 'set')
+      .mockRejectedValueOnce(new Error('redis down'));
+    const error = jest
+      .spyOn((refreshSync as any).logger, 'error')
+      .mockImplementation(() => undefined);
+    expect((await refresh(course.id, user.id).expect(201)).body.status).toBe(
+      'updated',
+    );
+    expect(error).toHaveBeenCalledTimes(1);
+    error.mockRestore();
   });
 });
