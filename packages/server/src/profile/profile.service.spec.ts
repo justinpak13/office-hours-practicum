@@ -100,6 +100,17 @@ describe('ProfileService', () => {
       expect(resp).toEqual([]);
     });
 
+    it('skips a section group with an invalid semester code instead of failing', async () => {
+      const prof = await UserFactory.create();
+      const good = { name: 'OOD', crns: [798], semester: '202110' };
+      await ProfSectionGroupsFactory.create({
+        prof,
+        sectionGroups: [{ name: 'Bad', crns: [999], semester: '202120' }, good],
+      });
+      expect(await service.getPendingCourses(prof.id)).toEqual([good]);
+      expect(await service.hasUnregisteredCourses(prof.id)).toBe(true);
+    });
+
     describe('handles section group payloads with multiple semesters (summer semesters)', () => {
       let prof: UserModel;
       const khouryCourses = [

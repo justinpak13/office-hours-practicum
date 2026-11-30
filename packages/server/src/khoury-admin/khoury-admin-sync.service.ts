@@ -136,12 +136,20 @@ export class KhouryAdminSyncService {
     }
   }
 
-  // NOTE: returns true when every fetch that ran and every save succeeded (a skipped A or B is not a failure); false when a KhouryAdminError was swallowed; throws on any other error
+  // NOTE: returns true when every fetch that ran and every save succeeded (a skipped A or B is not a failure); false when a KhouryAdminError was swallowed or KHOURY_SEMESTER is unparseable; throws on any other error
   async onSignIn(user: UserModel): Promise<boolean> {
     // NOTE: a null or blank email skips both A and B (both URLs contain the email) instead of throwing
     const norm = user.email?.trim() ? normalizeEmail(user.email) : null;
     // NOTE: single semester from env; must be bumped each term and profs can't see next term early; compute from date when going live
     const semester = this.config.get('KHOURY_SEMESTER');
+    // NOTE: an unparseable semester fails the whole sync like an outage (logged, nothing written, retried), so an empty
+    // answer for a term we can't map never overwrites stored section groups
+    try {
+      this.loginCourse.parseKhourySemester(semester);
+    } catch (e) {
+      this.logger.error(`Khoury Admin sync skipped: ${e.message}`);
+      return false;
+    }
     const nuid = user.nuid?.trim();
 
     // NOTE: allSettled so both requests run together without an unhandled rejection

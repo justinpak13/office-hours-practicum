@@ -86,8 +86,11 @@ export const CourseFactory = defineFactory(CourseModel)(async (o) => {
     sectionGroupName: 'CS 2500',
     enabled: true,
   };
+  // NOTE: (season, year) is unique, so courses share the default semester
   if (!o.semester && !o.semesterId)
-    defaults.semester = await SemesterFactory.create();
+    defaults.semester =
+      (await SemesterModel.findOneBy({ season: 'Fall', year: 2020 })) ??
+      (await SemesterFactory.create());
   return defaults;
 });
 

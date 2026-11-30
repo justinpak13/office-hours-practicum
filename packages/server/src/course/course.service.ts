@@ -257,8 +257,18 @@ export class CourseService {
           throw new BadRequestException(
             ERROR_MESSAGES.courseController.sectionGroupNotFound,
           );
-        const khourySemesterParsed =
-          this.loginCourseService.parseKhourySemester(sectionGroup.semester);
+        let khourySemesterParsed: ReturnType<
+          LoginCourseService['parseKhourySemester']
+        >;
+        try {
+          khourySemesterParsed = this.loginCourseService.parseKhourySemester(
+            sectionGroup.semester,
+          );
+        } catch {
+          throw new BadRequestException(
+            ERROR_MESSAGES.courseController.noSemesterFound,
+          );
+        }
         const semester = await SemesterModel.findOne({
           where: {
             season: khourySemesterParsed.season,

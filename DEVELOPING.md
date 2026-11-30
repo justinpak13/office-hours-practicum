@@ -91,6 +91,8 @@ The server loads `packages/server/.env`, then `packages/server/.env.development`
 
 User emails are unique only among legacy rows (`keycloakSub IS NULL`, index `IDX_user_model_email_legacy`), so a Keycloak user can share an email with a legacy row. A local dev database that already holds duplicate legacy emails will fail `synchronize` at boot. Remove the duplicates or run `yarn dev:db:reset`, which wipes all local data.
 
+Semesters are unique per `(season, year)` (index `IDX_semester_model_season_year`). If your local database already has duplicate semesters, `synchronize` fails at boot. To find them, run `SELECT season, year, array_agg(id ORDER BY id) FROM semester_model GROUP BY season, year HAVING count(*) > 1;`. To merge them, move the courses to one id (`UPDATE course_model SET "semesterId" = <kept id> WHERE "semesterId" IN (<other ids>);`) and delete the other semester rows. Before deleting, check that the merge does not leave two courses with the same CRN or section group name in one semester. You can also run `yarn dev:db:reset`, which wipes all local data.
+
 **When you add a required variable**, add it to your `.env.development`, to this table, and to `packages/server/.env.test` with a test-only value. Otherwise tests will pass on machines that have the variable and fail in CI.
 
 ## Technologies

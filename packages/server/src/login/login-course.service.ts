@@ -30,16 +30,22 @@ export class LoginCourseService {
   }
 
   // parses 6-digit semester code, where first 4 digits represent year and last 2 digits represent academic semester (ex: 202110)
+  // NOTE: throws on anything else; an undefined season would make findOne({ season, year }) match any semester of that year
   public parseKhourySemester(khourySemester: string): {
     season: Season;
     year: number;
   } {
-    // parsing time
-    let year = Number(khourySemester.slice(0, 4));
-    const semesterCode = khourySemester.slice(-2);
-    const season = Object.keys(khourySemesterCodes).find(
-      (key) => khourySemesterCodes[key] === semesterCode,
-    ) as Season;
+    const match = /^(\d{4})(\d{2})$/.exec(khourySemester ?? '');
+    const season =
+      match &&
+      (Object.keys(khourySemesterCodes) as Season[]).find(
+        (key) => khourySemesterCodes[key] === match[2],
+      );
+    if (!season)
+      throw new Error(
+        `Invalid Khoury semester code: ${JSON.stringify(khourySemester)}`,
+      );
+    let year = Number(match[1]);
     // edge case for Fall semester, included in the next academic year
     if (season === 'Fall') {
       year--;
@@ -58,14 +64,17 @@ export class LoginCourseService {
     const { season, year } = this.parseKhourySemester(khourySemester);
     let semModel = await SemesterModel.findOne({ where: { season, year } });
     if (!semModel) {
-      semModel = await SemesterModel.create({
-        season,
-        year,
-        courses: [],
-      }).save();
-      this.logger.log(
-        `New semester created: ${season} ${year} (id=${semModel.id})`,
-      );
+      // NOTE: concurrent sign-ins can both miss; the unique (season, year) index keeps one row and the other re-reads it
+      const inserted = await SemesterModel.createQueryBuilder()
+        .insert()
+        .values({ season, year })
+        .orIgnore()
+        .execute();
+      semModel = await SemesterModel.findOneOrFail({ where: { season, year } });
+      if (inserted.raw.length > 0)
+        this.logger.log(
+          `New semester created: ${season} ${year} (id=${semModel.id})`,
+        );
     }
     return semModel;
   }

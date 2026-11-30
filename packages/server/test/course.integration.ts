@@ -1014,7 +1014,7 @@ describe('Course Integration', () => {
     it('test crn mapped to another course for a different semester', async () => {
       const professor = await UserFactory.create();
       const semester1 = await SemesterFactory.create();
-      const semester2 = await SemesterFactory.create();
+      const semester2 = await SemesterFactory.create({ season: 'Spring' });
       const CRN = 11123;
       const potato = await CourseFactory.create({
         name: 'Potato',
@@ -1294,6 +1294,33 @@ describe('Course Integration', () => {
       expect(profLastRegistered.lastRegisteredSemester).toEqual(newSem);
     });
 
+    it('returns 400 for a section group with an unknown semester code', async () => {
+      const professor = await UserFactory.create();
+      // NOTE: 20 is not a Khoury term code; it must not fall back to another 2022 semester
+      await SemesterFactory.create({ season: 'Fall', year: 2022 });
+      await ProfSectionGroupsFactory.create({
+        prof: professor,
+        sectionGroups: [{ name: 'Fundies 1', crns: [123], semester: '202220' }],
+      });
+
+      const res = await supertest({ userId: professor.id })
+        .post(`/courses/register_courses`)
+        .send([
+          {
+            sectionGroupName: 'Fundies 1',
+            name: 'Fundies',
+            iCalURL: 'https://calendar.google.com/calendar/ical/x/basic.ics',
+            coordinator_email: 'x@example.com',
+            timezone: 'America/New_York',
+          },
+        ])
+        .expect(400);
+      expect(res.body.message).toBe(
+        ERROR_MESSAGES.courseController.noSemesterFound,
+      );
+      expect(await CourseModel.count({ where: { name: 'Fundies' } })).toBe(0);
+    });
+
     it('shows error if user enters course that is already registered', async () => {
       const professor = await UserFactory.create();
       await UserCourseFactory.create({
@@ -1321,11 +1348,6 @@ describe('Course Integration', () => {
         semester: '202230',
         name: 'Underwater Basket-Weaving 2',
       };
-
-      await SemesterFactory.create({
-        season: 'Spring',
-        year: 2022,
-      });
 
       await ProfSectionGroupsFactory.create({
         prof: professor,

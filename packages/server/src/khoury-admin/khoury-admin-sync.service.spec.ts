@@ -10,6 +10,7 @@ import { UserCourseModel } from '../profile/user-course.entity';
 import { UserModel } from '../profile/user.entity';
 import {
   CourseFactory,
+  ProfSectionGroupsFactory,
   QuestionGroupFactory,
   QueueFactory,
   SemesterFactory,
@@ -2025,5 +2026,47 @@ describe('KhouryAdminSyncService', () => {
       );
       expect(spy).not.toHaveBeenCalled();
     });
+  });
+
+  it('an unknown KHOURY_SEMESTER fails the whole sync and keeps stored groups', async () => {
+    const config = (service as any).config;
+    const get = config.get.bind(config);
+    const synced = async (u: UserModel) =>
+      (await UserModel.findOneByOrFail({ id: u.id })).lastKhourySyncAt;
+    // NOTE: 20 is not a term code we map, though Khoury Admin might answer it with an empty list
+    jest
+      .spyOn(config, 'get')
+      .mockImplementation((k: string) =>
+        k === 'KHOURY_SEMESTER' ? '202720' : get(k),
+      );
+
+    const none = await UserFactory.create({
+      nuid: NUID,
+      email: 'n@northeastern.edu',
+    });
+    await service.syncIfDue(none);
+    expect(Date.now() - (await synced(none)).getTime()).toBeGreaterThan(
+      23 * 3600_000,
+    );
+
+    const prof = await UserFactory.create({
+      nuid: '001234568',
+      email: 'p@northeastern.edu',
+    });
+    const stored = [{ id: 'sg_1', name: 'CS 1', crns: [11], semester: sem }];
+    await ProfSectionGroupsFactory.create({ prof, sectionGroups: stored });
+    await service.syncIfDue(prof);
+    expect(
+      (await ProfSectionGroupsModel.findOneBy({ profId: prof.id }))
+        .sectionGroups,
+    ).toEqual(stored);
+    expect(Date.now() - (await synced(prof)).getTime()).toBeGreaterThan(
+      23 * 3600_000,
+    );
+    expect(client.getSectionGroups).not.toHaveBeenCalled();
+    expect(client.getCourses).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledWith(
+      expect.stringMatching(/Invalid Khoury semester code/),
+    );
   });
 });
