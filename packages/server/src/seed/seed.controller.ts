@@ -16,7 +16,6 @@ import {
   EventFactory,
   QuestionFactory,
   QueueFactory,
-  SemesterFactory,
   UserCourseFactory,
   UserFactory,
 } from '../../test/util/factories';
@@ -29,6 +28,7 @@ import { SeedService } from './seed.service';
 // Keycloak IDs (`sub`) of the seeded users. They match the users with the
 // same IDs in oauth2-proxy-demo/fake-keycloak/users.json, so picking one of
 // them on the fake Keycloak's login page logs in as that seeded user.
+// NOTE: their NUIDs match that file and the stub roster too; Refresh roster matches Keycloak users by NUID only.
 export const SEED_KEYCLOAK_SUBS = {
   STUDENT_1: 'f6805507-a879-4a0f-88e5-9278dbecafc9',
   STUDENT_2: 'ca7e14a6-f00c-4639-adea-8b14cff50243',
@@ -85,20 +85,28 @@ export class SeedController {
       where: { name: 'CS 2500' },
     });
     if (!courseExists) {
-      // possible collision:
-      // If the dev env is active at midnight, the cron job will rescrape events from the ical which
-      // synthetically creates events centered around your time.
-      // But since the semester is centered in Fall 2020,
-      // the events will get filtered out since they arent in that date.
-      // you will need to reseed data!
-      const semester = await SemesterFactory.create({
+      // NOTE: the semester, section group and CRNs must match KHOURY_SEMESTER (202710 = Fall 2026) and the
+      // Khoury Admin stub's data for li.edwa, so sign-in sync, Refresh roster and /apply all see this course.
+      // Bump them together each term.
+      // NOTE: insert-or-ignore then read, so a concurrent seed can't create a second Fall 2026 row
+      await SemesterModel.createQueryBuilder()
+        .insert()
+        .values({ season: 'Fall', year: 2026 })
+        .orIgnore()
+        .execute();
+      const semester = await SemesterModel.findOneByOrFail({
         season: 'Fall',
-        year: 2020,
+        year: 2026,
       });
-      await CourseFactory.create({
+      const seeded = await CourseFactory.create({
         timezone: 'America/New_York',
         semesterId: semester.id,
+        sectionGroupName: 'CS 2500 Fundies 1',
+        khourySectionGroupId: 'sg_120271000000000001',
       });
+      await CourseSectionMappingModel.insert(
+        [10234, 10235].map((crn) => ({ crn, courseId: seeded.id })),
+      );
     }
 
     const course = await CourseModel.findOne({
@@ -110,6 +118,7 @@ export class SeedController {
       // Student 1
       const user1 = await UserFactory.create({
         email: 'liu.sta@northeastern.edu',
+        nuid: '000000004',
         keycloakSub: SEED_KEYCLOAK_SUBS.STUDENT_1,
         firstName: 'Stanley',
         lastName: 'Liu',
@@ -123,6 +132,7 @@ export class SeedController {
       // Student 2
       const user2 = await UserFactory.create({
         email: 'takayama.a@northeastern.edu',
+        nuid: '000000005',
         keycloakSub: SEED_KEYCLOAK_SUBS.STUDENT_2,
         firstName: 'Alex',
         lastName: 'Takayama',
@@ -137,6 +147,7 @@ export class SeedController {
       // TA 1
       const user3 = await UserFactory.create({
         email: 'stenzel.w@northeastern.edu',
+        nuid: '000000006',
         keycloakSub: SEED_KEYCLOAK_SUBS.TA_1,
         firstName: 'Will',
         lastName: 'Stenzel',
@@ -149,6 +160,7 @@ export class SeedController {
       // TA 2
       const user4 = await UserFactory.create({
         email: 'chu.daj@northeastern.edu',
+        nuid: '000000007',
         keycloakSub: SEED_KEYCLOAK_SUBS.TA_2,
         firstName: 'Da-Jin',
         lastName: 'Chu',
@@ -161,6 +173,7 @@ export class SeedController {
       // Professor (Snarky!!)
       const user5 = await UserFactory.create({
         email: 'li.edwa@northeastern.edu',
+        nuid: '000000008',
         keycloakSub: SEED_KEYCLOAK_SUBS.PROFESSOR,
         firstName: 'Eddy',
         lastName: 'Li',
