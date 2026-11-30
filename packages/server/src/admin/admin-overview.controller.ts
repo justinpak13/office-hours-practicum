@@ -9,7 +9,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { Role } from '@koh/common';
+import { joinNames, Role } from '@koh/common';
 import { Response } from 'express';
 import { DataSource } from 'typeorm';
 import { CourseModel } from '../course/course.entity';
@@ -236,7 +236,7 @@ export class AdminOverviewController {
           (uc) => `<tr>
             <td>${escapeHtml(
               uc.user
-                ? `${uc.user.firstName} ${uc.user.lastName}`
+                ? joinNames(uc.user.firstName, uc.user.lastName)
                 : `(deleted user #${uc.userId})`,
             )}</td>
             <td>${escapeHtml(uc.user?.email)}</td>
@@ -256,7 +256,7 @@ export class AdminOverviewController {
                       JSON.stringify(
                         `Remove ${
                           uc.user
-                            ? `${uc.user.firstName} ${uc.user.lastName}`
+                            ? joinNames(uc.user.firstName, uc.user.lastName)
                             : 'this enrollment'
                         } from ${course.name}?`,
                       ),

@@ -1,3 +1,4 @@
+import { joinNames } from "@koh/common";
 import { Bell, Book, Pencil } from "lucide-react";
 import React, { ReactElement, useState } from "react";
 import styled from "styled-components";
@@ -64,7 +65,7 @@ export default function CourseAdminPanel({
         <p className="text-center">
           Welcome back
           <br />
-          {profile?.firstName} {profile?.lastName}
+          {joinNames(profile?.firstName, profile?.lastName)}
         </p>
         <nav
           aria-label="Course admin"

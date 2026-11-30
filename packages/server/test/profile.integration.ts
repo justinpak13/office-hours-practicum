@@ -142,6 +142,44 @@ describe('Profile Integration', () => {
       profile = await supertest({ userId: user.id }).get('/profile');
       expect(profile.body?.defaultMessage).toEqual("Hello! It's me :D");
     });
+    it.each(['', '   ', null])(
+      'rejects blank first or last name %j',
+      async (v) => {
+        const user = await UserFactory.create({
+          firstName: 'Jordan',
+          lastName: 'Lee',
+        });
+        await supertest({ userId: user.id })
+          .patch('/profile')
+          .send({ firstName: v })
+          .expect(400);
+        await supertest({ userId: user.id })
+          .patch('/profile')
+          .send({ lastName: v })
+          .expect(400);
+        const profile = await supertest({ userId: user.id }).get('/profile');
+        expect(profile.body.name).toEqual('Jordan Lee');
+      },
+    );
+    it('returns the updated full name after a name change', async () => {
+      const user = await UserFactory.create({
+        firstName: 'Jordan',
+        lastName: 'Lee',
+      });
+      const res = await supertest({ userId: user.id })
+        .patch('/profile')
+        .send({ firstName: 'Sam', lastName: 'Kim' })
+        .expect(200);
+      expect(res.body.name).toEqual('Sam Kim');
+    });
+    it('full name has no "null" when lastName is null', async () => {
+      const user = await UserFactory.create({
+        firstName: 'Jordan',
+        lastName: null,
+      });
+      const profile = await supertest({ userId: user.id }).get('/profile');
+      expect(profile.body.name).toEqual('Jordan');
+    });
     it('lets ta change includeDefaultMessage', async () => {
       const user = await UserFactory.create();
       let profile = await supertest({ userId: user.id }).get('/profile');

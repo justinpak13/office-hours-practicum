@@ -1,5 +1,5 @@
 import { API } from "@koh/api-client";
-import { UpdateProfileParams } from "@koh/common";
+import { joinNames, UpdateProfileParams } from "@koh/common";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { isEqual, pick } from "lodash";
 import { HeaderTitle } from "./Styled";
@@ -19,10 +19,10 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 
-// Same rule as the antd form: required, no trimming
+// Required, and not just spaces (the server rejects those too); not trimmed
 const schema = z.object({
-  firstName: z.string().min(1, "Your name can't be empty!"),
-  lastName: z.string().min(1, "Your name can't be empty!"),
+  firstName: z.string().regex(/\S/, "Your name can't be empty!"),
+  lastName: z.string().regex(/\S/, "Your name can't be empty!"),
 });
 type ProfileForm = z.infer<typeof schema>;
 
@@ -49,6 +49,8 @@ export default function ProfileSettings(): ReactElement {
 
   const editProfile = async (updateProfile: UpdateProfileParams) => {
     const newProfile = { ...profile, ...updateProfile };
+    // NOTE: name is derived from first/last, so keep it in step for the nav bar
+    newProfile.name = joinNames(newProfile.firstName, newProfile.lastName);
     mutate(newProfile, false);
     await API.profile.patch(pick(newProfile, ["firstName", "lastName"]));
     mutate();

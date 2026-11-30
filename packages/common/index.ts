@@ -9,6 +9,8 @@ import {
   IsObject,
   IsOptional,
   IsString,
+  Matches,
+  ValidateIf,
 } from "class-validator";
 import "reflect-metadata";
 
@@ -354,17 +356,31 @@ export class RefreshRosterResponse {
   message!: string;
 }
 
+// NOTE: names can be null or blank; skip those parts so we never show "null"
+export const joinNames = (
+  firstName?: string | null,
+  lastName?: string | null
+): string =>
+  [firstName, lastName]
+    .map((n) => n?.trim())
+    .filter(Boolean)
+    .join(" ");
+
 export class UpdateProfileParams {
   @IsBoolean()
   @IsOptional()
   desktopNotifsEnabled?: boolean;
 
+  // NOTE: optional, but when sent it must contain a non-space character.
+  // ValidateIf instead of IsOptional, which would let null through.
+  @ValidateIf((_, v) => v !== undefined)
   @IsString()
-  @IsOptional()
+  @Matches(/\S/, { message: "firstName can't be empty" })
   firstName?: string;
 
+  @ValidateIf((_, v) => v !== undefined)
   @IsString()
-  @IsOptional()
+  @Matches(/\S/, { message: "lastName can't be empty" })
   lastName?: string;
 
   @IsString()

@@ -1,6 +1,6 @@
 import { AppWindow, Bell, Book, Trash2, Upload, User } from "lucide-react";
 import { API } from "@koh/api-client";
-import { Role } from "@koh/common";
+import { joinNames, Role } from "@koh/common";
 import { useWindowWidth } from "@react-hook/window-size";
 import React, { ReactElement, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -86,7 +86,7 @@ export default function SettingsPage({
   useEffect(() => {
     const widthDivider = isMobile ? 6 : 10;
     setAvatarSize(windowWidth / widthDivider);
-  });
+  }, [isMobile, windowWidth]);
 
   const beforeUpload = (file: File) => {
     const isJpgOrPng = file.type === "image/jpeg" || file.type === "image/png";
@@ -167,9 +167,7 @@ export default function SettingsPage({
           )}
           <div>
             {profile && (
-              <h2>
-                {profile.firstName} {profile.lastName}
-              </h2>
+              <h2>{joinNames(profile.firstName, profile.lastName)}</h2>
             )}
             <input
               ref={fileInput}

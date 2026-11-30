@@ -1,3 +1,4 @@
+import { joinNames } from '@koh/common';
 import { Exclude } from 'class-transformer';
 import { INSIGHTS_MAP } from '../insights/insight-objects';
 import {
@@ -107,11 +108,13 @@ export class UserModel extends BaseEntity {
 
   @AfterLoad()
   setFullNames(): void {
-    this.name = this.firstName + ' ' + this.lastName;
+    this.name = joinNames(this.firstName, this.lastName);
   }
 
   // Used by the admin panel to label this user in lists and dropdowns
   toString(): string {
-    return `${this.firstName} ${this.lastName} <${this.email}> (#${this.id})`;
+    return `${joinNames(this.firstName, this.lastName)} <${this.email}> (#${
+      this.id
+    })`;
   }
 }

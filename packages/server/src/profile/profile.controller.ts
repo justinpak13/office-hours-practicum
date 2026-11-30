@@ -137,6 +137,7 @@ export class ProfileController {
     if (Object.keys(userPatch).length > 0) {
       await UserModel.update({ id: user.id }, userPatch);
       Object.assign(user, userPatch);
+      user.setFullNames(); // name is derived on load, so refresh it
     }
 
     return this.get(user);
