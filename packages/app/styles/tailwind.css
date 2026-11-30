@@ -76,34 +76,233 @@
   }
 }
 
-/* Mini reset: the parts of Tailwind's preflight that shadcn relies on.
-   The full preflight is off because it restyles antd 4. Every rule is inside
-   :where(), so any Tailwind class wins over it. Delete this block and turn
-   preflight back on once antd is gone. */
+/* The app's base look. Until SH-12 it came from the global part of antd's
+   CSS (antd 4.24 dist/antd.css, MIT licence): font, text colour, headings,
+   paragraph and list spacing, link colours. It's copied here, on top of
+   Tailwind's reset (preflight), so the pages look the same without antd.
+   Tailwind classes still win over all of it. The body background comes from
+   styles/global.css. */
 @layer base {
-  /* hr, iframe and fieldset keep their browser borders: Release Notes
-     (react-notion) draw dividers with <hr> and embeds with <iframe>. */
-  :where(*:not(hr, iframe, fieldset), ::before, ::after) {
-    box-sizing: border-box;
-    border-width: 0;
-    border-style: solid;
+  *,
+  ::before,
+  ::after {
     border-color: oklch(var(--border));
   }
-  /* Buttons and inputs that aren't antd's (the app has none outside shadcn) */
-  :where(
-      :is(button, input, textarea, select):not(
-          [class*="ant-"],
-          [class*="ant-"] *
-        )
-    ) {
-    font: inherit;
-    color: inherit;
-    margin: 0;
+  html,
+  body {
+    width: 100%;
+    height: 100%;
   }
-  :where(button:not([class*="ant-"], [class*="ant-"] *)) {
+  html {
+    line-height: 1.15;
+  }
+  body {
+    color: rgba(0, 0, 0, 0.85);
+    font-size: 14px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+      "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji",
+      "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+    font-variant: tabular-nums;
+    line-height: 1.5715;
+    font-feature-settings: "tnum";
+  }
+  [tabindex="-1"]:focus {
+    outline: none !important;
+  }
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    margin-top: 0;
+    margin-bottom: 0.5em;
+    color: rgba(0, 0, 0, 0.85);
+    font-weight: 500;
+    /* preflight makes headings body-sized; antd kept the browser's sizes */
+    font-size: revert;
+  }
+  p {
+    margin-top: 0;
+    margin-bottom: 1em;
+  }
+  address {
+    margin-bottom: 1em;
+    font-style: normal;
+    line-height: inherit;
+  }
+  ol,
+  ul,
+  dl {
+    margin-top: 0;
+    margin-bottom: 1em;
+  }
+  /* preflight removes bullets and indent; antd kept the browser's */
+  ol,
+  ul,
+  menu {
+    list-style: revert;
+    padding: revert;
+  }
+  ol ol,
+  ul ul,
+  ol ul,
+  ul ol {
+    margin-bottom: 0;
+  }
+  dt {
+    font-weight: 500;
+  }
+  dd {
+    margin-bottom: 0.5em;
+    margin-left: 0;
+  }
+  blockquote {
+    margin: 0 0 1em;
+  }
+  a {
+    color: #1890ff;
+    text-decoration: none;
     background-color: transparent;
-    background-image: none;
-    padding: 0;
+    outline: none;
     cursor: pointer;
+    transition: color 0.3s;
+  }
+  a:hover {
+    color: #40a9ff;
+  }
+  a:active {
+    color: #096dd9;
+  }
+  a:active,
+  a:hover,
+  a:focus {
+    text-decoration: none;
+    outline: 0;
+  }
+  a[disabled] {
+    color: rgba(0, 0, 0, 0.25);
+    cursor: not-allowed;
+  }
+  pre,
+  code,
+  kbd,
+  samp {
+    font-size: 1em;
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, Courier,
+      monospace;
+  }
+  pre {
+    margin-top: 0;
+    margin-bottom: 1em;
+    overflow: auto;
+  }
+  figure {
+    margin: 0 0 1em;
+  }
+  /* preflight makes these blocks; antd left them inline */
+  img,
+  svg,
+  video,
+  canvas,
+  audio,
+  iframe,
+  embed,
+  object {
+    display: revert;
+    vertical-align: revert;
+  }
+  img,
+  video {
+    max-width: revert;
+  }
+  img {
+    vertical-align: middle;
+  }
+  hr,
+  iframe {
+    border: revert;
+  }
+  hr {
+    margin: revert;
+    color: revert;
+  }
+  a,
+  area,
+  button,
+  [role="button"],
+  input:not([type="range"]),
+  label,
+  select,
+  summary,
+  textarea {
+    touch-action: manipulation;
+  }
+  input[type="text"],
+  input[type="password"],
+  input[type="number"],
+  textarea {
+    -webkit-appearance: none;
+  }
+  input[type="date"],
+  input[type="time"],
+  input[type="datetime-local"],
+  input[type="month"] {
+    -webkit-appearance: listbox;
+  }
+  button,
+  input {
+    overflow: visible;
+  }
+  caption {
+    padding-top: 0.75em;
+    padding-bottom: 0.3em;
+    color: rgba(0, 0, 0, 0.45);
+    text-align: left;
+    caption-side: bottom;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: revert;
+    opacity: revert;
+  }
+  legend {
+    width: 100%;
+    margin-bottom: 0.5em;
+    font-size: 1.5em;
+  }
+  [hidden] {
+    display: none !important;
+  }
+  mark {
+    padding: 0.2em;
+    background-color: #feffe6;
+  }
+  ::selection {
+    color: #fff;
+    background: #1890ff;
+  }
+}
+
+/* The icon wrapper the queue's circle buttons centre (was antd's .anticon) */
+@layer components {
+  .anticon {
+    display: inline-flex;
+    align-items: center;
+    color: inherit;
+    font-style: normal;
+    line-height: 0;
+    text-align: center;
+    text-transform: none;
+    vertical-align: -0.125em;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  .anticon > * {
+    line-height: 1;
+  }
+  .anticon svg {
+    display: inline-block;
   }
 }

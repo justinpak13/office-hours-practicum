@@ -6,9 +6,6 @@ module.exports = {
     "./components/**/*.{ts,tsx}",
     "./lib/**/*.{ts,tsx}",
   ],
-  // antd 4 brings its own reset. Tailwind's reset (preflight) would restyle
-  // every antd component, so it stays off until antd is gone.
-  corePlugins: { preflight: false },
   theme: {
     extend: {
       colors: {
