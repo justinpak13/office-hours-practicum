@@ -15,12 +15,14 @@ export const Container = styled.div<{ selected: boolean }>`
 
   padding-top: 16px;
   padding-bottom: 12px;
-  border-bottom: 1px solid #cfd6de;
-  background: ${({ selected }) => (selected ? "#EFF8FF" : "white")};
+  border-bottom: 1px solid var(--oh-border-gray);
+  background: ${({ selected }) =>
+    selected ? "var(--oh-surface-selected)" : "var(--oh-surface)"};
 
   cursor: pointer;
   &:hover {
-    background: ${({ selected }) => (selected ? "#EFF8FF" : "#ECF0F3")};
+    background: ${({ selected }) =>
+      selected ? "var(--oh-surface-selected)" : "var(--oh-surface-row-hover)"};
   }
 `;
 const BodyContainer = styled.div`
@@ -34,11 +36,11 @@ const AvatarContainer = styled.div`
 const QuestionInfoContainer = styled.div``;
 
 const Name = styled.div`
-  color: #212934;
+  color: var(--oh-heading);
 `;
 const QuestionText = styled.div`
   padding-right: 8px;
-  color: #595959;
+  color: var(--oh-text-gray);
 `;
 
 export default function TAQueueListItem({
@@ -92,7 +94,7 @@ export default function TAQueueListItem({
               photoURL={question.creator.photoURL}
             />
             {index ? (
-              <span className="absolute right-10 top-0 z-[1] h-5 min-w-5 -translate-y-1/2 translate-x-1/2 whitespace-nowrap rounded-[10px] bg-[#3684c6] px-2 text-center text-xs font-normal leading-5 text-white shadow-[0_0_0_1px_#fff]">
+              <span className="absolute right-10 top-0 z-[1] h-5 min-w-5 -translate-y-1/2 translate-x-1/2 whitespace-nowrap rounded-[10px] bg-[#3684c6] px-2 text-center text-xs font-normal leading-5 text-white shadow-[0_0_0_1px_var(--oh-surface)]">
                 #{index}
               </span>
             ) : null}
@@ -124,7 +126,7 @@ const RowContainer = styled.div`
   margin-top: 8px;
   display: flex;
   align-items: center;
-  color: #8895a6;
+  color: var(--oh-text-slate);
 `;
 const Divider = styled.div`
   margin-left: 12px;

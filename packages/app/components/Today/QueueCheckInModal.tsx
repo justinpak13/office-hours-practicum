@@ -104,7 +104,9 @@ export default function QueueCheckInModal({
                   data-cy="select-existing-queue"
                   className="w-[200px] justify-between px-[11px] font-normal"
                 >
-                  <span className={cn("truncate", !picked && "text-[#bfbfbf]")}>
+                  <span
+                    className={cn("truncate", !picked && "text-oh-text-faint")}
+                  >
                     {picked ? queueLabel(picked) : "Select a queue"}
                   </span>
                   <ChevronsUpDown className="opacity-50" />

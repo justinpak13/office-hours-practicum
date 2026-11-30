@@ -1,4 +1,5 @@
 import { AppProps } from "next/app";
+import { ThemeProvider } from "next-themes";
 import "react-big-calendar/lib/css/react-big-calendar.css";
 import "../styles/global.css";
 import "../styles/tailwind.css";
@@ -55,19 +56,29 @@ function MyApp({ Component, pageProps }: AppProps): ReactElement {
   }, []);
 
   return (
-    // TooltipProvider: every shadcn Tooltip needs one above it
-    <TooltipProvider delayDuration={200}>
-      <Layout>
-        <Content>
-          <ErrorBoundary>
-            <Component {...pageProps} />
-          </ErrorBoundary>
-        </Content>
-        <Footer />
-        {/* shadcn toasts (Sonner) */}
-        <Toaster />
-      </Layout>
-    </TooltipProvider>
+    // ThemeProvider (next-themes): Light, Dark or System, remembered per
+    // browser. It puts the "dark" class on <html> before the page shows, so
+    // there's no flash of the wrong theme.
+    <ThemeProvider
+      attribute="class"
+      defaultTheme="light"
+      enableSystem
+      disableTransitionOnChange
+    >
+      {/* TooltipProvider: every shadcn Tooltip needs one above it */}
+      <TooltipProvider delayDuration={200}>
+        <Layout>
+          <Content>
+            <ErrorBoundary>
+              <Component {...pageProps} />
+            </ErrorBoundary>
+          </Content>
+          <Footer />
+          {/* shadcn toasts (Sonner) */}
+          <Toaster />
+        </Layout>
+      </TooltipProvider>
+    </ThemeProvider>
   );
 }
 

@@ -72,7 +72,7 @@ const HelpNextButton = styled(QueueInfoColumnButton)`
 `;
 
 const EditQueueButton = styled(QueueInfoColumnButton)`
-  color: #212934;
+  color: var(--oh-heading);
 `;
 
 const MiddleSpacer = styled.div`

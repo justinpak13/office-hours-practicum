@@ -34,7 +34,7 @@ interface NavBarTabsProps {
 // top-px: antd's items sat 1px lower. after:border-solid: the mini reset in
 // tailwind.css doesn't reach ::after, so its border style must be set here.
 const horizontalTabClass =
-  "relative top-px block whitespace-nowrap px-[50px] py-[10px] text-base leading-[46px] text-[#262626] " +
+  "relative top-px block whitespace-nowrap px-[50px] py-[10px] text-base leading-[46px] text-oh-text-nav " +
   "hover:text-primary after:absolute after:inset-x-0 after:bottom-0 after:border-b-2 after:border-solid after:border-transparent after:content-[''] hover:after:border-primary";
 const horizontalActiveClass = "text-primary after:border-primary";
 

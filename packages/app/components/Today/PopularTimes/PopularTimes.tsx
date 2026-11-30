@@ -32,7 +32,7 @@ const WeekdayDropdown = styled.h2`
   display: flex;
   align-items: center;
   margin-left: 8px;
-  color: #1890ff;
+  color: var(--oh-link);
   cursor: pointer;
 `;
 
@@ -55,7 +55,7 @@ const GraphArrowButtons = styled.div`
 
 const GraphNotes = styled.h4`
   font-size: 14px;
-  color: #111;
+  color: var(--oh-text-ink);
   padding-left: 40px;
 `;
 

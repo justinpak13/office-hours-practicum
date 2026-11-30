@@ -12,7 +12,7 @@ import {
 const Title = styled.div`
   font-size: 16px;
   line-height: 1.5715;
-  color: #212934;
+  color: var(--oh-heading);
   margin-left: 40px;
 `;
 /**
@@ -45,7 +45,7 @@ export default function TAQueueListSection({
       <CollapsibleTrigger asChild>
         <button
           type="button"
-          className="group flex w-full items-center justify-between border-b border-[#cfd6de] py-3 pr-4 text-left disabled:cursor-auto"
+          className="group flex w-full items-center justify-between border-b border-oh-border-gray py-3 pr-4 text-left disabled:cursor-auto"
         >
           <Title>
             {title}
@@ -54,7 +54,7 @@ export default function TAQueueListSection({
           {collapsible && (
             // Points right when closed and down when open, like antd's
             <ChevronRight
-              className="size-3 shrink-0 text-[rgba(0,0,0,0.85)] transition-transform group-data-[state=open]:rotate-90"
+              className="size-3 shrink-0 text-oh-text transition-transform group-data-[state=open]:rotate-90"
               aria-hidden
             />
           )}

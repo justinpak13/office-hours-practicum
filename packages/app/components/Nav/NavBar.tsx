@@ -11,6 +11,7 @@ import { useRoleInCourse } from "../../hooks/useRoleInCourse";
 import AlertsContainer from "./AlertsContainer";
 import NavBarTabs, { NavBarTabsItem } from "./NavBarTabs";
 import ProfileDrawer from "./ProfileDrawer";
+import ThemeToggle from "./ThemeToggle";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -40,8 +41,8 @@ const NavBG = styled.nav`
   left: 0;
   right: 0;
   height: 67px;
-  background: #fff;
-  border-bottom: solid 1px #e8e8e8;
+  background: var(--oh-surface);
+  border-bottom: solid 1px var(--oh-border-nav);
 `;
 
 const LogoContainer = styled.div`
@@ -54,7 +55,7 @@ const LogoContainer = styled.div`
 const Logo = styled.div`
   font-size: 20px;
   font-weight: 500;
-  color: #262626;
+  color: var(--oh-text-nav);
   text-transform: capitalize;
 `;
 
@@ -74,6 +75,9 @@ const LeftMenu = styled.div`
 `;
 
 const RightMenu = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 16px;
   @media (max-width: 650px) {
     display: none;
   }
@@ -185,6 +189,7 @@ export default function NavBar({ courseId }: NavBarProps): ReactElement {
             <NavBarTabs horizontal currentHref={pathname} tabs={tabs} />
           </LeftMenu>
           <RightMenu>
+            <ThemeToggle />
             <ProfileDrawer courseId={courseId} />
           </RightMenu>
         </MenuCon>
@@ -204,10 +209,11 @@ export default function NavBar({ courseId }: NavBarProps): ReactElement {
             side="right"
             className="w-[378px] max-w-full gap-0 p-0 sm:max-w-full"
           >
-            <SheetHeader className="border-b px-6 py-4 text-left">
+            <SheetHeader className="flex-row items-center gap-3 space-y-0 border-b px-6 py-4 text-left">
               <SheetTitle className="m-0 text-base font-medium">
                 Course
               </SheetTitle>
+              <ThemeToggle />
             </SheetHeader>
             <div className="p-3">
               <NavBarTabs currentHref={pathname} tabs={tabs} />

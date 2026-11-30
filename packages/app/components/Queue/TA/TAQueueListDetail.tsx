@@ -27,13 +27,13 @@ const SPLIT_DETAIL_BKPT = 900;
 const Container = styled.div`
   flex: 1;
 
-  background: white;
-  border: 1px solid #cfd6de;
+  background: var(--oh-surface);
+  border: 1px solid var(--oh-border-gray);
   margin-bottom: 30px;
 
   @media (min-width: ${SPLIT_DETAIL_BKPT}px) {
     border: none;
-    border-left: 1px solid #cfd6de;
+    border-left: 1px solid var(--oh-border-gray);
     margin-bottom: 0px;
     display: flex;
     flex-direction: row;
@@ -51,8 +51,8 @@ const List = styled.div`
 `;
 
 const Detail = styled.div`
-  border-left: 1px solid #cfd6de;
-  border-right: 1px solid #cfd6de;
+  border-left: 1px solid var(--oh-border-gray);
+  border-right: 1px solid var(--oh-border-gray);
   flex: 1;
   @media (min-width: ${SPLIT_DETAIL_BKPT}px) {
     overflow-y: scroll;
@@ -64,7 +64,7 @@ const BackToQueue = styled.div`
   display: flex;
   align-items: center;
   padding-left: 12px;
-  color: #1890ff;
+  color: var(--oh-link);
   cursor: pointer;
 `;
 
@@ -343,7 +343,7 @@ const EmptyQueueInfo = styled.div`
 const NoQuestionsText = styled.div`
   font-weight: 500;
   font-size: 24px;
-  color: #212934;
+  color: var(--oh-heading);
 `;
 
 function NotifReminderButton({ courseId }: { courseId: number }) {
@@ -358,7 +358,7 @@ function NotifReminderButton({ courseId }: { courseId: number }) {
         {/* Same size as the antd button it replaces: 32px tall, 6px corners */}
         <Button
           variant="outline"
-          className="mt-4 h-8 rounded-[6px] bg-white px-[15px] font-normal"
+          className="mt-4 h-8 rounded-[6px] bg-oh-surface px-[15px] font-normal"
         >
           Sign Up for Notifications
         </Button>

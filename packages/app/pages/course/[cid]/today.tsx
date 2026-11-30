@@ -30,11 +30,11 @@ const Container = styled.div`
 const Title = styled.div`
   font-weight: 500;
   font-size: 30px;
-  color: #212934;
+  color: var(--oh-heading);
 `;
 
 const RoleColorSpan = styled.span`
-  color: #3684c6;
+  color: var(--oh-text-brand);
   font-weight: bold;
 `;
 

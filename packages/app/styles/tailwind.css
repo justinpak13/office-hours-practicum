@@ -41,38 +41,177 @@
     --sidebar-ring: 0.708 0 0;
     --radius: 0.625rem;
   }
+  /* Dark theme (TH-01). Same names as :root; the main colour stays the
+     app's blue, a little lighter so it reads on dark backgrounds */
   .dark {
-    --background: 0.145 0 0;
-    --foreground: 0.985 0 0;
-    --card: 0.205 0 0;
-    --card-foreground: 0.985 0 0;
-    --popover: 0.205 0 0;
-    --popover-foreground: 0.985 0 0;
-    --primary: 0.922 0 0;
-    --primary-foreground: 0.205 0 0;
-    --secondary: 0.269 0 0;
-    --secondary-foreground: 0.985 0 0;
-    --muted: 0.269 0 0;
-    --muted-foreground: 0.708 0 0;
-    --accent: 0.269 0 0;
-    --accent-foreground: 0.985 0 0;
-    --destructive: 0.704 0.191 22.216;
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: 0.556 0 0;
+    --background: 0.181 0.01 255.6; /* #0f1216, the page */
+    --foreground: 0.933 0.006 255.5; /* #e6e9ed */
+    --card: 0.242 0.015 256.8; /* #1b2027 */
+    --card-foreground: 0.933 0.006 255.5;
+    --popover: 0.242 0.015 256.8;
+    --popover-foreground: 0.933 0.006 255.5;
+    --primary: 0.596 0.126 247.5; /* #3684c6, unchanged */
+    --primary-foreground: 0.985 0 0;
+    --secondary: 0.291 0.019 258.4; /* #262c35 */
+    --secondary-foreground: 0.933 0.006 255.5;
+    --muted: 0.291 0.019 258.4;
+    --muted-foreground: 0.714 0.02 250.7; /* #9aa4af */
+    --accent: 0.307 0.017 255.6; /* #2a3038 */
+    --accent-foreground: 0.933 0.006 255.5;
+    --destructive: 0.629 0.198 24.2; /* #e84749 */
+    --destructive-foreground: 0.985 0 0;
+    --border: 0.376 0.022 256.4; /* #3a424d */
+    --input: 0.376 0.022 256.4;
+    --ring: 0.694 0.116 245.8; /* #5aa3e0 */
     --chart-1: 0.87 0 0;
     --chart-2: 0.556 0 0;
     --chart-3: 0.439 0 0;
     --chart-4: 0.371 0 0;
     --chart-5: 0.269 0 0;
-    --sidebar: 0.205 0 0;
-    --sidebar-foreground: 0.985 0 0;
-    --sidebar-primary: 0.488 0.243 264.376;
+    --sidebar: 0.242 0.015 256.8;
+    --sidebar-foreground: 0.933 0.006 255.5;
+    --sidebar-primary: 0.596 0.126 247.5;
     --sidebar-primary-foreground: 0.985 0 0;
-    --sidebar-accent: 0.269 0 0;
-    --sidebar-accent-foreground: 0.985 0 0;
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: 0.556 0 0;
+    --sidebar-accent: 0.307 0.017 255.6;
+    --sidebar-accent-foreground: 0.933 0.006 255.5;
+    --sidebar-border: 0.376 0.022 256.4;
+    --sidebar-ring: 0.694 0.116 245.8;
+  }
+}
+
+/* The app's own colours (TH-01). Screens use these instead of fixed hex
+   values, so they follow the theme. Each light value is exactly the colour the
+   screen used before, so light mode looks the same; .dark gives the dark one.
+   Colours on a coloured button (white text on blue, red, green...) stay fixed
+   and aren't here. */
+@layer base {
+  :root {
+    color-scheme: light;
+    /* surfaces */
+    --oh-page: #f8f9fb;
+    --oh-page-translucent: #f8f9fb99;
+    --oh-surface: #fff;
+    --oh-surface-alt: #fafafa;
+    --oh-surface-muted: #f5f5f5;
+    --oh-surface-hover: #f0f0f0;
+    --oh-surface-row-hover: #ecf0f3;
+    --oh-surface-selected: #eff8ff;
+    --oh-surface-sunken: #e1e7ec;
+    --oh-footer: #ebebeb;
+    --oh-calendar-today: #e9f6ff;
+    --oh-navy: #25426c;
+    --oh-navy-closed: #25426cbf;
+    /* text */
+    --oh-text: rgba(0, 0, 0, 0.85);
+    --oh-text-75: rgba(0, 0, 0, 0.75);
+    --oh-text-65: rgba(0, 0, 0, 0.65);
+    --oh-text-caption: rgba(0, 0, 0, 0.45);
+    --oh-text-disabled: rgba(0, 0, 0, 0.25);
+    --oh-text-black: #000;
+    --oh-text-ink: #111;
+    --oh-text-nav: #262626;
+    --oh-heading: #212934;
+    --oh-text-secondary: #5f6b79;
+    --oh-text-gray: #595959;
+    --oh-text-slate: #8895a6;
+    --oh-text-muted: #8c8c8c;
+    --oh-text-faint: #bfbfbf;
+    --oh-text-brand: #3684c6;
+    --oh-text-navy: #2a426b;
+    --oh-text-sky: #66a3d6;
+    /* borders */
+    --oh-border: #d9d9d9;
+    --oh-border-light: #f0f0f0;
+    --oh-border-gray: #cfd6de;
+    --oh-border-input: #b8c4ce;
+    --oh-border-nav: #e8e8e8;
+    --oh-divider: rgba(0, 0, 0, 0.06);
+    --oh-chart-grid: #cccccc;
+    /* links and antd's blue */
+    --oh-link: #1890ff;
+    --oh-link-hover: #40a9ff;
+    --oh-link-active: #096dd9;
+    /* status tints: text/icon, background, border */
+    --oh-blue-bg: #e6f7ff;
+    --oh-blue-border: #91d5ff;
+    --oh-green: #52c41a;
+    --oh-green-bg: #f6ffed;
+    --oh-green-border: #b7eb8f;
+    --oh-red: #ff4d4f;
+    --oh-red-bg: #fff2f0;
+    --oh-red-border: #ffccc7;
+    --oh-yellow: #faad14;
+    --oh-yellow-bg: #fffbe6;
+    --oh-yellow-border: #ffe58f;
+    --oh-orange: #d4380d;
+    /* the queue banners' lower part, and the question-type tag */
+    --oh-banner-gray: #cfd6de;
+    --oh-banner-yellow: #ffd666;
+    --oh-banner-blue: #abd4f3;
+    --oh-banner-green: #82c985;
+    --oh-tag-bg: #abd4f3;
+    --oh-tag-text: #264359;
+  }
+  .dark {
+    color-scheme: dark;
+    --oh-page: #0f1216;
+    --oh-page-translucent: #0f121699;
+    --oh-surface: #1b2027;
+    --oh-surface-alt: #20262e;
+    --oh-surface-muted: #262c35;
+    --oh-surface-hover: #2a3038;
+    --oh-surface-row-hover: #232a33;
+    --oh-surface-selected: #16283d;
+    --oh-surface-sunken: #14181d;
+    --oh-footer: #14181d;
+    --oh-calendar-today: #15283d;
+    --oh-navy: #1d3a63;
+    --oh-navy-closed: #1d3a63bf;
+    --oh-text: rgba(255, 255, 255, 0.85);
+    --oh-text-75: rgba(255, 255, 255, 0.75);
+    --oh-text-65: rgba(255, 255, 255, 0.65);
+    --oh-text-caption: rgba(255, 255, 255, 0.45);
+    --oh-text-disabled: rgba(255, 255, 255, 0.3);
+    --oh-text-black: #f0f2f5;
+    --oh-text-ink: #eceef1;
+    --oh-text-nav: #e6e9ed;
+    --oh-heading: #e6e9ed;
+    --oh-text-secondary: #a9b3be;
+    --oh-text-gray: #a6adb6;
+    --oh-text-slate: #8f9bab;
+    --oh-text-muted: #8c96a1;
+    --oh-text-faint: #6f7884;
+    --oh-text-brand: #5aa3e0;
+    --oh-text-navy: #8fb3e0;
+    --oh-text-sky: #7fb4e2;
+    --oh-border: #3a424d;
+    --oh-border-light: #2a3038;
+    --oh-border-gray: #343c46;
+    --oh-border-input: #4a5461;
+    --oh-border-nav: #2a3038;
+    --oh-divider: rgba(255, 255, 255, 0.08);
+    --oh-chart-grid: #3a424d;
+    --oh-link: #3c9ae8;
+    --oh-link-hover: #65b7f3;
+    --oh-link-active: #69b1ff;
+    --oh-blue-bg: #111d2c;
+    --oh-blue-border: #15395b;
+    --oh-green: #49aa19;
+    --oh-green-bg: #162312;
+    --oh-green-border: #274916;
+    --oh-red: #e84749;
+    --oh-red-bg: #2a1215;
+    --oh-red-border: #58181c;
+    --oh-yellow: #d89614;
+    --oh-yellow-bg: #2b2111;
+    --oh-yellow-border: #594214;
+    --oh-orange: #e87040;
+    --oh-banner-gray: #2b333d;
+    --oh-banner-yellow: #3d3214;
+    --oh-banner-blue: #1c3a57;
+    --oh-banner-green: #1f3a22;
+    --oh-tag-bg: #1c3a57;
+    --oh-tag-text: #cfe3f5;
   }
 }
 
@@ -81,7 +220,7 @@
    paragraph and list spacing, link colours. It's copied here, on top of
    Tailwind's reset (preflight), so the pages look the same without antd.
    Tailwind classes still win over all of it. The body background comes from
-   styles/global.css. */
+   styles/global.css. Colours come from the --oh- tokens above. */
 @layer base {
   *,
   ::before,
@@ -97,7 +236,7 @@
     line-height: 1.15;
   }
   body {
-    color: rgba(0, 0, 0, 0.85);
+    color: var(--oh-text);
     font-size: 14px;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
       "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji",
@@ -117,7 +256,7 @@
   h6 {
     margin-top: 0;
     margin-bottom: 0.5em;
-    color: rgba(0, 0, 0, 0.85);
+    color: var(--oh-text);
     font-weight: 500;
     /* preflight makes headings body-sized; antd kept the browser's sizes */
     font-size: revert;
@@ -161,7 +300,7 @@
     margin: 0 0 1em;
   }
   a {
-    color: #1890ff;
+    color: var(--oh-link);
     text-decoration: none;
     background-color: transparent;
     outline: none;
@@ -169,10 +308,10 @@
     transition: color 0.3s;
   }
   a:hover {
-    color: #40a9ff;
+    color: var(--oh-link-hover);
   }
   a:active {
-    color: #096dd9;
+    color: var(--oh-link-active);
   }
   a:active,
   a:hover,
@@ -181,7 +320,7 @@
     outline: 0;
   }
   a[disabled] {
-    color: rgba(0, 0, 0, 0.25);
+    color: var(--oh-text-disabled);
     cursor: not-allowed;
   }
   pre,
@@ -257,7 +396,7 @@
   caption {
     padding-top: 0.75em;
     padding-bottom: 0.3em;
-    color: rgba(0, 0, 0, 0.45);
+    color: var(--oh-text-caption);
     text-align: left;
     caption-side: bottom;
   }

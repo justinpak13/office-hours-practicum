@@ -44,7 +44,7 @@ const CourseRosterComponent = styled.div`
 `;
 
 const TableBackground = styled.div`
-  background-color: white;
+  background-color: var(--oh-surface);
 `;
 
 export default function CourseRoster({
@@ -53,7 +53,7 @@ export default function CourseRoster({
   return (
     <CourseRosterComponent>
       <h1>Course Roster</h1>
-      <Alert className="mb-4 rounded-sm border-[#ffe58f] bg-[#fffbe6] [&>svg]:text-[#faad14]">
+      <Alert className="mb-4 rounded-sm border-oh-yellow-border bg-oh-yellow-bg [&>svg]:text-oh-yellow">
         <CircleAlert className="size-4" />
         {/* The title is a bare heading, so size it to match the old 16px title */}
         <AlertTitle className="text-base">Notice</AlertTitle>
@@ -157,7 +157,12 @@ function RenderTable({
     return (
       <>
         <TableBackground>
-          <div style={{ backgroundColor: "#f0f0f0", height: "56px" }}>
+          <div
+            style={{
+              backgroundColor: "var(--oh-surface-hover)",
+              height: "56px",
+            }}
+          >
             <h3 style={{ position: "relative", left: "10px", top: "14px" }}>
               {listTitle}
             </h3>

@@ -89,7 +89,7 @@ function LabelTip({
       <TooltipTrigger
         type="button"
         aria-label={label}
-        className="ml-1 inline-flex cursor-help border-0 bg-transparent p-0 align-middle text-black/45"
+        className="ml-1 inline-flex cursor-help border-0 bg-transparent p-0 align-middle text-oh-text-caption"
       >
         <CircleHelp className="size-[14px]" />
       </TooltipTrigger>
@@ -102,14 +102,14 @@ function LabelTip({
 // holds the error, so a row is the same height with or without one. Labels
 // stay dark and the field border turns red, like antd.
 const itemClass = "space-y-0";
-const labelClass = "font-normal leading-[22px] text-black/85";
+const labelClass = "font-normal leading-[22px] text-oh-text";
 const fieldClass =
-  "h-8 rounded-[2px] border-[#d9d9d9] bg-white shadow-none hover:border-[#40a9ff] aria-[invalid=true]:border-[#ff4d4f]";
-const messageClass = "text-sm font-normal leading-6 text-[#ff4d4f]";
+  "h-8 rounded-[2px] border-oh-border bg-oh-surface shadow-none hover:border-oh-link-hover aria-[invalid=true]:border-oh-red";
+const messageClass = "text-sm font-normal leading-6 text-oh-red";
 
 function Required(): ReactElement {
   return (
-    <span aria-hidden="true" className="mr-1 text-[#ff4d4f]">
+    <span aria-hidden="true" className="mr-1 text-oh-red">
       *
     </span>
   );

@@ -36,7 +36,7 @@ interface SettingsPageProps {
 
 export const VerticalDivider = styled.div`
   @media (min-width: 767px) {
-    border-right: 1px solid #cfd6de;
+    border-right: 1px solid var(--oh-border-gray);
     margin-right: 32px;
   }
 `;
@@ -45,10 +45,10 @@ const profilePicButtonClass = "mt-[10px] w-[5vw] min-w-[180px]";
 // Mobile panels styled like antd Collapse: arrow on the left, pointing
 // right when closed and down when open
 // [&>h3]:m-0: the trigger's h3 wrapper picks up antd's global heading margin
-const panelItemClass = "border-[#d9d9d9] last:border-b-0 [&>h3]:m-0";
+const panelItemClass = "border-oh-border last:border-b-0 [&>h3]:m-0";
 const panelTriggerClass =
-  "flex-row-reverse justify-end gap-3 px-4 py-3 text-[14px] font-normal leading-[1.5715] text-[rgba(0,0,0,0.85)] hover:no-underline [&>svg]:size-3 [&>svg]:-rotate-90 [&>svg]:text-[rgba(0,0,0,0.85)] [&[data-state=open]>svg]:rotate-0";
-const panelContentClass = "border-t border-[#d9d9d9] bg-white p-4";
+  "flex-row-reverse justify-end gap-3 px-4 py-3 text-[14px] font-normal leading-[1.5715] text-oh-text hover:no-underline [&>svg]:size-3 [&>svg]:-rotate-90 [&>svg]:text-oh-text [&[data-state=open]>svg]:rotate-0";
+const panelContentClass = "border-t border-oh-border bg-oh-surface p-4";
 
 export default function SettingsPage({
   defaultPage,
@@ -249,7 +249,7 @@ export default function SettingsPage({
         <Accordion
           type="single"
           collapsible
-          className="mt-[10px] rounded-[2px] border border-[#d9d9d9] bg-[#fafafa]"
+          className="mt-[10px] rounded-[2px] border border-oh-border bg-oh-surface-alt"
           value={openPanel}
           onValueChange={(panel) => {
             setOpenPanel(panel);

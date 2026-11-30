@@ -76,7 +76,7 @@ export const SimpleTable = ({
               // antd's table header: grey, 16px padding
               <TableHead
                 key={col.key}
-                className="h-auto bg-[#fafafa] p-4 font-medium text-[rgba(0,0,0,0.85)]"
+                className="h-auto bg-oh-surface-alt p-4 font-medium text-oh-text"
               >
                 {col.title}
               </TableHead>

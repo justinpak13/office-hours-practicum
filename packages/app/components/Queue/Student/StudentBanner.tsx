@@ -38,7 +38,7 @@ const InfoHeader = styled.div`
 `;
 
 const Bullets = styled.ul`
-  color: #000;
+  color: var(--oh-text-black);
 `;
 
 const ColWithRightMargin = styled.div`
@@ -89,7 +89,7 @@ export default function StudentBanner({
       return (
         <Banner
           titleColor="#faad14"
-          contentColor="#ffd666"
+          contentColor="var(--oh-banner-yellow)"
           title="Please finish writing your question"
           content="Your spot in queue has been temporarily reserved. Please finish describing your question to receive help and finish joining the queue."
           buttons={
@@ -119,7 +119,7 @@ export default function StudentBanner({
       return (
         <Banner
           titleColor="#3684C6"
-          contentColor="#ABD4F3"
+          contentColor="var(--oh-banner-blue)"
           title={
             <span>
               You are{" "}
@@ -147,7 +147,7 @@ export default function StudentBanner({
       return (
         <Banner
           titleColor="#66BB6A"
-          contentColor="#82C985"
+          contentColor="var(--oh-banner-green)"
           title={
             <span>
               <BoldNumber>{studentQuestion.taHelped.name}</BoldNumber> is coming
@@ -185,7 +185,7 @@ export default function StudentBanner({
       return (
         <Banner
           titleColor="#66BB6A"
-          contentColor="#82C985"
+          contentColor="var(--oh-banner-green)"
           title={<span>Are you ready to re-join the queue?</span>}
           buttons={
             <>
@@ -221,7 +221,7 @@ export default function StudentBanner({
       return (
         <Banner
           titleColor="#3684C6"
-          contentColor="#ABD4F3"
+          contentColor="var(--oh-banner-blue)"
           title={
             <PriorityQueuedBanner>
               You are now in a priority queue, you will be helped soon. <br />

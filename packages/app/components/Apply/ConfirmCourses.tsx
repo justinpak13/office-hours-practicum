@@ -65,7 +65,7 @@ export default function ConfirmCourses({
           </h3>
           {courses.map((course, index) => (
             <div key={course.name}>
-              {index > 0 && <Separator className="my-6 bg-[#d9d9d9]" />}
+              {index > 0 && <Separator className="my-6 bg-oh-border" />}
               <FormattedCourse course={course} />
             </div>
           ))}

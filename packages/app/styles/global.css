@@ -1,5 +1,5 @@
 body {
-  background: #f8f9fb;
+  background: var(--oh-page);
 }
 
 .notion-image-inset {
@@ -50,4 +50,33 @@ body {
   .fc-event {
     visibility: hidden;
   }
+}
+
+/* Dark mode for react-big-calendar (its CSS has fixed light colours) */
+.dark .rbc-calendar,
+.dark .rbc-calendar * {
+  border-color: var(--oh-border-gray) !important;
+}
+.dark .rbc-calendar {
+  color: var(--oh-text);
+}
+.dark .rbc-off-range-bg {
+  background: var(--oh-surface-alt);
+}
+.dark .rbc-today {
+  background: var(--oh-calendar-today);
+}
+.dark .rbc-toolbar button {
+  color: var(--oh-text);
+}
+.dark .rbc-toolbar button:active,
+.dark .rbc-toolbar button.rbc-active,
+.dark .rbc-toolbar button:hover,
+.dark .rbc-toolbar button:focus {
+  color: var(--oh-text);
+  background-color: var(--oh-surface-hover);
+}
+.dark .rbc-time-content > * + * > *,
+.dark .rbc-timeslot-group {
+  border-color: var(--oh-border-gray) !important;
 }
