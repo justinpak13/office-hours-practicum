@@ -16,8 +16,10 @@
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:integration": "jest --config ./test/jest-integration.json -i",
-    "dev:db:reset": "yarn typeorm schema:drop",
-    "migration:generate": "yarn typeorm schema:drop && yarn typeorm migration:run && yarn typeorm migration:generate",
+    "dev:db:reset": "yarn check-db && yarn typeorm schema:drop -d data-source.ts",
+    "migration:run": "yarn typeorm migration:run -d data-source.ts",
+    "migration:generate": "yarn dev:db:reset && yarn migration:run && yarn typeorm migration:generate -d data-source.ts",
+    "check-db": "cross-env TS_NODE_PROJECT=tsconfig.json ts-node -r tsconfig-paths/register check-db.ts",
     "typeorm": "cross-env TYPEORM_CLI=true TS_NODE_PROJECT=tsconfig.json ts-node -r tsconfig-paths/register ../../node_modules/typeorm/cli.js",
     "cli": "nestjs-command"
   },

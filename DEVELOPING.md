@@ -31,9 +31,8 @@
 
    This file is not committed. Use your own VAPID keypair here, not the test keypair in `.env.test` (see [Testing](#testing)).
 
-   > **Note:** If the database has problems from a prior run, you may need the newer migration commands:
-   > `yarn migration:generate migration/Name` (instead of `yarn migration:generate -n Name`) and
-   > `yarn migration:run` (instead of `yarn typeorm migration:run`).
+   > **Note:** TypeORM 0.3 takes the migration path instead of `-n`: `yarn migration:generate migration/Name`.
+   > Run migrations with `yarn migration:run` (the bare `yarn typeorm ...` CLI needs `-d data-source.ts` for every command except `migration:create`).
 
 3. Create the uploads folder: `mkdir packages/server/uploads`.
 4. Run `yarn dev:db:up` to start Postgres and Redis in Docker. `yarn dev:db:down` stops them. The Postgres container creates the `dev` and `test` databases on first start.
@@ -138,9 +137,9 @@ Your IDE should do type-checking for you. You can run type-checks manually with 
 
 ## Migrations
 
-In development TypeORM `synchronize` is on, so entity changes are applied to the dev database when the server starts. In production it is off, and schema changes are applied with `yarn typeorm migration:run`.
+In development TypeORM `synchronize` is on, so entity changes are applied to the dev database when the server starts. In production it is off, and schema changes are applied with `yarn migration:run`.
 
-After changing an entity, run `yarn migration:generate -n [migration-name]` and commit the file it writes to `packages/server/migration/`. The script runs `typeorm schema:drop` and `migration:run` against the `DB_URL` database before generating. The TypeORM CLI reads `DB_URL` from `packages/server/.env` only, and defaults to `postgres://postgres@localhost:5432/dev`.
+After changing an entity, run `yarn migration:generate migration/[migration-name]` and commit the file it writes to `packages/server/migration/`. `dev:db:reset` (and so `migration:generate`) refuses to drop any database other than `dev` or `test`. The script runs `dev:db:reset` and `migration:run` against the `DB_URL` database before generating. The TypeORM CLI reads `DB_URL` from `packages/server/.env` only, and defaults to `postgres://postgres@localhost:5432/dev`.
 
 ### Adding an API Route
 
