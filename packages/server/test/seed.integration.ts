@@ -17,7 +17,7 @@ import { AddressInfo } from 'net';
 import { KhouryAdminSyncService } from '../../server/src/khoury-admin/khoury-admin-sync.service';
 import { UserCourseModel } from '../../server/src/profile/user-course.entity';
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
+// eslint-disable-next-line @typescript-eslint/no-var-requires
 const { createStubServer } = require('../khoury-admin-stub/server');
 
 describe('Seed Integration', () => {
