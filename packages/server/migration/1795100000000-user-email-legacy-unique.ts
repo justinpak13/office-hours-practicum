@@ -27,7 +27,27 @@ export class userEmailLegacyUnique1795100000000 implements MigrationInterface {
     );
   }
 
+  // NOTE: the restored constraint is table-wide, so Keycloak rows count too; check before changing anything
   public async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(`DROP INDEX "${IDX}"`);
+    const dups: { email: string }[] = await queryRunner.query(
+      `SELECT email FROM "user_model" GROUP BY email HAVING COUNT(*) > 1 LIMIT 5`,
+    );
+    if (dups.length > 0) {
+      throw new Error(
+        `Cannot restore the unique email constraint: duplicate emails exist (a legacy user and a Keycloak user may share one), merge or remove the Keycloak duplicates first: ${dups
+          .map((d) => d.email)
+          .join(', ')}`,
+      );
+    }
+    await queryRunner.query(`DROP INDEX IF EXISTS "public"."${IDX}"`);
+    // NOTE: a half-applied DB may still have the constraint
+    const existing = await queryRunner.query(
+      `SELECT 1 FROM pg_constraint WHERE conname = '${UQ}' AND conrelid = '"user_model"'::regclass`,
+    );
+    if (existing.length === 0) {
+      await queryRunner.query(
+        `ALTER TABLE "user_model" ADD CONSTRAINT "${UQ}" UNIQUE ("email")`,
+      );
+    }
   }
 }
