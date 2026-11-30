@@ -24,6 +24,11 @@ const enc = (x: string) => {
     throw new KhouryAdminError('Khoury Admin request has a malformed value');
   }
 };
+// NOTE: an unset KHOURY_SEMESTER reaches here as undefined; fail by name instead of sending semester=undefined and getting a bad-shape error
+const needSemester = (s: string) => {
+  if (!s?.trim())
+    throw new KhouryAdminError('KHOURY_SEMESTER is not configured');
+};
 const isStr = (x: any) => typeof x === 'string';
 const isId = (x: any) => isStr(x) && x !== '' && x === x.trim();
 // NOTE: group ids are sg_ + 18 digits; NUID keeps the looser isId
@@ -44,6 +49,7 @@ export class KhouryAdminClient {
     email: string,
     semester: string,
   ): Promise<SectionGroupsResponse> {
+    needSemester(semester);
     return this.get(
       `/api/v1/instructors/${enc(norm(email))}/section-groups?semester=${enc(
         semester,
@@ -66,6 +72,7 @@ export class KhouryAdminClient {
     semester: string,
     nuid: string | null | undefined,
   ): Promise<UserCoursesResponse> {
+    needSemester(semester);
     // NOTE: Khoury Admin looks people up by NUID (Banner can't search by email), so B needs it
     const cleanNuid = nuid?.trim();
     if (!cleanNuid) {

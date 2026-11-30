@@ -693,6 +693,25 @@ describe('KhouryAdminClient', () => {
     ).rejects.toBeInstanceOf(KhouryAdminError);
   });
 
+  it.each([undefined, '', '   '])(
+    'A and B fail before any request when the semester is %p',
+    async (sem) => {
+      const svc = new HttpService();
+      const get = jest.spyOn(svc, 'get');
+      const c = new KhouryAdminClient(svc, new ConfigService());
+      const err = expect.objectContaining({
+        message: expect.stringContaining('KHOURY_SEMESTER is not configured'),
+      });
+      const a = c.getSectionGroups('a@northeastern.edu', sem as any);
+      await expect(a).rejects.toBeInstanceOf(KhouryAdminError);
+      await expect(a).rejects.toEqual(err);
+      await expect(
+        c.getCourses('a@northeastern.edu', sem as any, '001234567'),
+      ).rejects.toEqual(err);
+      expect(get).not.toHaveBeenCalled();
+    },
+  );
+
   it('C rejects a response whose id differs from the request', async () => {
     const svc = new HttpService();
     jest.spyOn(svc, 'get').mockReturnValue(
