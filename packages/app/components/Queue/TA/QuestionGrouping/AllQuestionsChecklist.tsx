@@ -18,11 +18,11 @@ import { useTeams } from "../../../../hooks/useTeams";
 
 export const Description = styled.div`
   font-size: 12px;
-  color: #8895a6;
+  color: var(--oh-text-slate);
 `;
 const SelectAllContainer = styled.div`
   padding: 3px 8px;
-  border-bottom: 1px solid #cfd6de;
+  border-bottom: 1px solid var(--oh-border-gray);
 `;
 const QuestionsList = styled.div`
   display: flex;

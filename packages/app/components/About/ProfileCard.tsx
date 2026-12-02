@@ -26,10 +26,10 @@ const StyledCard = styled.div`
   cursor: auto;
   width: 200px;
   height: 270px;
-  border: 1px solid #f0f0f0;
-  color: rgba(0, 0, 0, 0.65);
+  border: 1px solid var(--oh-border-light);
+  color: var(--oh-text-65);
   font-size: 14px;
-  background: #fff;
+  background: var(--oh-surface);
   border-radius: 2px;
   transition: box-shadow 0.3s, border-color 0.3s;
 
@@ -41,12 +41,12 @@ const StyledCard = styled.div`
 `;
 
 const CardContents = styled.div`
-  color: #5f6b79;
+  color: var(--oh-text-secondary);
   font-size: 14px;
   padding: 10px 20px;
   height: 100%;
   width: 100%;
-  background-color: white;
+  background-color: var(--oh-surface);
   border-radius: 8px;
   z-index: 2;
   position: absolute;
@@ -60,7 +60,7 @@ const CardContents = styled.div`
 
 const CardTitle = styled.div`
   font-weight: 600;
-  color: #2a426b;
+  color: var(--oh-text-navy);
   font-size: 16px;
 `;
 
@@ -82,7 +82,7 @@ const ImageOverlay = styled.div`
 const LinkIcons = styled.div`
   position: absolute;
   top: 75px;
-  color: #2a426b;
+  color: var(--oh-text-navy);
   font-size: 34px;
   display: flex;
   align-items: center;
@@ -90,9 +90,9 @@ const LinkIcons = styled.div`
 
 const NavyLink = styled.a`
   margin-right: 10px;
-  color: #2a426b;
+  color: var(--oh-text-navy);
   &:hover {
-    color: #2a426b;
+    color: var(--oh-text-navy);
   }
 `;
 

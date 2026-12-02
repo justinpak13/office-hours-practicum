@@ -10,16 +10,16 @@ import { RenderEvery } from "../../RenderEvery";
 const HorizontalStudentCard = styled.div`
   margin-bottom: 8px;
   box-shadow: 0px 2px 8px rgba(0, 0, 0, 0.15);
-  background: #ffffff;
-  border: 1px solid #f0f0f0;
+  background: var(--oh-surface);
+  border: 1px solid var(--oh-border-light);
   border-radius: 6px;
   padding: 24px 32px;
-  color: #595959;
+  color: var(--oh-text-gray);
 `;
 
 // The old card dropped its border when highlighted (bordered={false})
 const highlightedStyle = {
-  backgroundColor: "#F6FFED",
+  backgroundColor: "var(--oh-green-bg)",
   border: "none",
 };
 

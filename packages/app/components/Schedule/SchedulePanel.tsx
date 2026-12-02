@@ -21,7 +21,7 @@ const CalendarWrapper = styled.div`
 `;
 const TimezoneNote = styled.div`
   margin-bottom: 8px;
-  color: #8c8c8c;
+  color: var(--oh-text-muted);
   font-size: 14px;
 `;
 const SpinnerContainer = styled.div`
@@ -30,7 +30,7 @@ const SpinnerContainer = styled.div`
   left: 0;
   height: 100%;
   width: 100%;
-  background: #f8f9fb99;
+  background: var(--oh-page-translucent);
   z-index: 100;
   display: flex;
   justify-content: center;

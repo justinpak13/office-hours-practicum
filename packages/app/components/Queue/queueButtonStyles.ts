@@ -16,27 +16,27 @@ export const queueButtonBase = css`
   white-space: nowrap;
   text-align: center;
   background-image: none;
-  border: 1px solid #d9d9d9;
+  border: 1px solid var(--oh-border);
   box-shadow: 0 2px 0 rgba(0, 0, 0, 0.015);
   cursor: pointer;
   transition: all 0.3s cubic-bezier(0.645, 0.045, 0.355, 1);
   user-select: none;
   touch-action: manipulation;
-  color: rgba(0, 0, 0, 0.85);
-  background: #fff;
+  color: var(--oh-text);
+  background: var(--oh-surface);
   outline: 0;
   font-family: inherit;
 
   &:hover,
   &:focus {
-    color: #40a9ff;
-    border-color: #40a9ff;
-    background: #fff;
+    color: var(--oh-link-hover);
+    border-color: var(--oh-link-hover);
+    background: var(--oh-surface);
   }
   &:active {
-    color: #096dd9;
-    border-color: #096dd9;
-    background: #fff;
+    color: var(--oh-link-active);
+    border-color: var(--oh-link-active);
+    background: var(--oh-surface);
   }
   /* the old antd buttons showed no focus ring; keep one for keyboard users */
   &:focus-visible {
@@ -48,9 +48,9 @@ export const queueButtonBase = css`
   &[disabled]:focus,
   &[disabled]:active {
     cursor: not-allowed;
-    color: rgba(0, 0, 0, 0.25);
-    border-color: #d9d9d9;
-    background: #f5f5f5;
+    color: var(--oh-text-disabled);
+    border-color: var(--oh-border);
+    background: var(--oh-surface-muted);
     text-shadow: none;
     box-shadow: none;
   }

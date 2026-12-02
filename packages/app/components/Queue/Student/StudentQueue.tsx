@@ -63,7 +63,7 @@ const JoinButton = styled(QueueInfoColumnButton)`
 
 const VerticalDivider = styled.div`
   @media (min-width: 650px) {
-    border-right: 1px solid #cfd6de;
+    border-right: 1px solid var(--oh-border-gray);
     margin: 0 16px;
   }
   @media (min-width: 1000px) {
@@ -82,7 +82,7 @@ const HeaderText = styled.div`
   font-size: 14px;
   font-weight: 500;
   line-height: 22px;
-  color: #8895a6;
+  color: var(--oh-text-slate);
   font-variant: small-caps;
 `;
 
@@ -419,14 +419,14 @@ export default function StudentQueue({
 const QueueHeader = styled.h2`
   font-weight: 500;
   font-size: 24px;
-  color: #212934;
+  color: var(--oh-heading);
   margin-bottom: 0;
 `;
 
 const NoQuestionsText = styled.div`
   font-weight: 500;
   font-size: 24px;
-  color: #212934;
+  color: var(--oh-heading);
 `;
 
 // I think we could share this with the TA

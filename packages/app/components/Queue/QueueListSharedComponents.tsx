@@ -37,12 +37,12 @@ export const Container = styled.div`
 const QueueTitle = styled.div`
   font-weight: 500;
   font-size: 24px;
-  color: #212934;
+  color: var(--oh-heading);
 `;
 
 export const NotesText = styled.div`
   font-size: 16px;
-  color: #5f6b79;
+  color: var(--oh-text-secondary);
 `;
 
 // New queue styled components start here
@@ -68,7 +68,7 @@ const QueueInfoColumnButtonStyle = styled.button<{ $primary?: boolean }>`
   padding: 6.4px 15px;
   font-weight: 500;
   font-size: 14px;
-  border: 1px solid #cfd6de;
+  border: 1px solid var(--oh-border-gray);
   border-radius: 6px;
   margin-bottom: 12px;
 `;
@@ -110,9 +110,9 @@ const ProfessorQueueTag = styled.span`
   font-size: 12px;
   line-height: 20px;
   white-space: nowrap;
-  color: #096dd9;
-  background: #e6f7ff;
-  border: 1px solid #91d5ff;
+  color: var(--oh-link-active);
+  background: var(--oh-blue-bg);
+  border: 1px solid var(--oh-blue-border);
   border-radius: 2px;
 `;
 
@@ -121,7 +121,7 @@ const QueuePropertyRow = styled.div`
   flex-direction: row;
   align-items: center; // This kinda funky, not sure how to align the tops of the row
   margin-bottom: 20px;
-  color: #5f6b79;
+  color: var(--oh-text-secondary);
   font-size: 20px;
 `;
 
@@ -163,18 +163,18 @@ const DisableQueueButton = styled(QueueInfoColumnButton)`
   &:hover,
   &:focus {
     color: #da3236;
-    background: #fff;
+    background: var(--oh-surface);
     border-color: #da3236;
   }
 `;
 
 const ClearQueueButton = styled(QueueInfoColumnButton)`
-  color: #d4380d;
-  background: #fff;
+  color: var(--oh-orange);
+  background: var(--oh-surface);
   border-color: #d4380d;
   &:hover,
   &:focus {
-    background: #fff;
+    background: var(--oh-surface);
     color: #da3236;
     border-color: #da3236;
   }
@@ -315,7 +315,7 @@ export function QueueInfoColumn({
             <AlertDialogContent>
               <AlertDialogHeader>
                 <AlertDialogTitle className="flex items-center gap-2">
-                  <CircleAlert className="size-5 shrink-0 text-[#faad14]" />
+                  <CircleAlert className="size-5 shrink-0 text-oh-yellow" />
                   Please Confirm!
                 </AlertDialogTitle>
                 <AlertDialogDescription className="whitespace-pre-wrap text-foreground">

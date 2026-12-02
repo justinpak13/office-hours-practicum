@@ -52,7 +52,7 @@ export function TAStatuses({ queueId }: StatusRowProps): ReactElement {
 }
 
 const StyledCard = styled.div`
-  background: #ffffff;
+  background: var(--oh-surface);
   box-shadow: 0px 2px 8px rgba(0, 0, 0, 0.15);
   border-radius: 6px;
   padding: 16px;
@@ -66,7 +66,7 @@ const CardContent = styled.div`
 `;
 const TAName = styled.div`
   font-weight: bold;
-  color: #212934;
+  color: var(--oh-heading);
 `;
 const HelpingInfo = styled.div`
   margin-top: 5px;
@@ -146,7 +146,7 @@ function StatusDot({ busy }: { busy: boolean }): ReactElement {
 }
 
 const BlueSpan = styled.span`
-  color: #66a3d6;
+  color: var(--oh-text-sky);
 `;
 interface HelpingForProps {
   studentName: string;

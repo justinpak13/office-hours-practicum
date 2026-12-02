@@ -29,9 +29,9 @@ const PaddedCard = styled.div`
   margin-bottom: 25px;
   font-size: 14px;
   line-height: 1.5715;
-  color: rgba(0, 0, 0, 0.85);
-  background: #fff;
-  border: 1px solid #f0f0f0;
+  color: var(--oh-text);
+  background: var(--oh-surface);
+  border: 1px solid var(--oh-border-light);
   border-radius: 6px;
   box-shadow: 0px 2px 8px rgba(0, 0, 0, 0.15);
 `;
@@ -46,7 +46,7 @@ const CardHead = styled.div<{ $background: string }>`
   font-weight: 500;
   font-size: 16px;
   background: ${({ $background }) => $background};
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--oh-border-light);
   border-radius: 6px 6px 0 0;
 `;
 
@@ -71,7 +71,7 @@ const CardBody = styled.div`
 
 const HeaderDiv = styled.div`
   font-size: 18px;
-  color: #212934;
+  color: var(--oh-heading);
 `;
 
 const QueueInfoRow = styled.div`
@@ -110,14 +110,14 @@ const Tag = styled.span`
   border-radius: 2px;
 `;
 const BlueTag = styled(Tag)`
-  color: #096dd9;
-  background: #e6f7ff;
-  border-color: #91d5ff;
+  color: var(--oh-link-active);
+  background: var(--oh-blue-bg);
+  border-color: var(--oh-blue-border);
 `;
 const ErrorTag = styled(Tag)`
-  color: #ff4d4f;
-  background: #fff2f0;
-  border-color: #ffccc7;
+  color: var(--oh-red);
+  background: var(--oh-red-bg);
+  border-color: var(--oh-red-border);
   & > svg + span {
     margin-left: 7px;
   }
@@ -135,7 +135,7 @@ const HeaderText = styled.div`
   font-size: 14px;
   line-height: 22px;
   font-weight: 600;
-  color: #bfbfbf;
+  color: var(--oh-text-faint);
   font-variant: small-caps;
   margin-bottom: 8px;
 `;
@@ -151,7 +151,7 @@ const LargeButton = styled.button.attrs({ type: "button" })`
 `;
 
 const OpenQueueButton = styled(LargeButton)`
-  color: #5f6b79;
+  color: var(--oh-text-secondary);
   border-radius: 6px;
   font-weight: 500;
   font-size: 14px;
@@ -192,7 +192,7 @@ const NotesInput = styled(Textarea)`
   font-size: 14px;
   line-height: 1.5715;
   border-radius: 6px;
-  border: 1px solid #b8c4ce;
+  border: 1px solid var(--oh-border-input);
   margin: auto 0px auto 10px;
 `;
 
@@ -230,7 +230,7 @@ const QueueCardDivider = styled.div`
   min-width: 100%;
   margin-top: 12px;
   margin-bottom: 0;
-  border-top: 1px solid rgba(0, 0, 0, 0.06);
+  border-top: 1px solid var(--oh-divider);
 `;
 
 // antd icons were 1em tall, sitting a little below the text's middle
@@ -270,7 +270,9 @@ const QueueCard = ({
 
   return (
     <PaddedCard className={"open-queue-card"}>
-      <CardHead $background={queue.isOpen ? "#25426C" : "#25426cbf"}>
+      <CardHead
+        $background={queue.isOpen ? "var(--oh-navy)" : "var(--oh-navy-closed)"}
+      >
         <CardTitle>
           <span>{queue.room} </span>
         </CardTitle>
@@ -400,7 +402,7 @@ export default QueueCard;
 export function QueueCardSkeleton(): ReactElement {
   return (
     <PaddedCard className={"open-queue-card"}>
-      <CardHead $background="#25426C">
+      <CardHead $background="var(--oh-navy)">
         {/* antd's one-line paragraph: 61% wide, with 16px under it */}
         <CardTitle>
           <div className="pb-4">

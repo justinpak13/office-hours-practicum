@@ -34,18 +34,18 @@ function ProgressBar({ percent }: { percent: number }): ReactElement {
       <Progress
         value={value}
         aria-label="Application progress"
-        className="h-3 flex-1 border border-[#d9d9d9] bg-white [&>div]:rounded-full [&>div]:bg-[#408FEA]"
+        className="h-3 flex-1 border border-oh-border bg-oh-surface [&>div]:rounded-full [&>div]:bg-[#408FEA]"
       />
       {/* Like antd: a green check at 100%, but text for the Infinity case */}
       {Number.isFinite(percent) && percent >= 100 ? (
         <span className="flex w-10 shrink-0">
           <CircleCheck
             aria-label="Done"
-            className="size-[14px] fill-[#52c41a] text-white"
+            className="size-[14px] fill-oh-green text-white"
           />
         </span>
       ) : (
-        <span className="w-10 shrink-0 text-sm text-black/85">{value}%</span>
+        <span className="w-10 shrink-0 text-sm text-oh-text">{value}%</span>
       )}
     </div>
   );
@@ -62,7 +62,7 @@ export function createSGString({
 }
 
 export const Highlight = styled.span`
-  color: #1890ff;
+  color: var(--oh-link);
 `;
 
 export default function ApplyPage(): ReactElement {

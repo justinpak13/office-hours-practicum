@@ -20,7 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 // Same border as the antd TextArea it replaces
 const NotesInput = styled(Textarea)`
   border-radius: 6px;
-  border: 1px solid #b8c4ce;
+  border: 1px solid var(--oh-border-input);
 `;
 
 interface EditQueueModalProps {

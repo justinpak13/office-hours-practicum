@@ -1,15 +1,16 @@
 "use client";
 
+import { useTheme } from "next-themes";
 import { Toaster as Sonner } from "sonner";
 
 type ToasterProps = React.ComponentProps<typeof Sonner>;
 
-// The app has no dark mode, so toasts are always light. (shadcn's version
-// reads next-themes, which would follow the OS setting here.)
+// Toasts follow the app's theme (next-themes)
 const Toaster = ({ ...props }: ToasterProps) => {
+  const { resolvedTheme } = useTheme();
   return (
     <Sonner
-      theme="light"
+      theme={resolvedTheme === "dark" ? "dark" : "light"}
       className="toaster group"
       toastOptions={{
         classNames: {

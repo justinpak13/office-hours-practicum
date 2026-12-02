@@ -43,7 +43,7 @@ const QuestionCaption = styled.div`
   font-weight: 300;
   font-size: 14px;
   line-height: 22px;
-  color: #8c8c8c;
+  color: var(--oh-text-muted);
   margin-bottom: 32px;
 `;
 
@@ -237,7 +237,7 @@ export default function QuestionForm({
         </DialogHeader>
         <Container>
           {drafting && (
-            <Alert className="mb-8 border-[#b7eb8f] bg-[#f6ffed] [&>svg]:text-[#52c41a]">
+            <Alert className="mb-8 border-oh-green-border bg-oh-green-bg [&>svg]:text-oh-green">
               <CircleCheck className="size-4" />
               <AlertTitle className="text-base font-normal">
                 {`You are currently ${toOrdinal(position)} in queue`}
@@ -249,7 +249,7 @@ export default function QuestionForm({
             </Alert>
           )}
           {helping && (
-            <Alert className="mb-8 border-[#91d5ff] bg-[#e6f7ff] [&>svg]:text-[#1890ff]">
+            <Alert className="mb-8 border-oh-blue-border bg-oh-blue-bg [&>svg]:text-oh-link">
               <Info className="size-4" />
               <AlertTitle className="text-base font-normal">
                 A TA is coming to help you
@@ -277,7 +277,7 @@ export default function QuestionForm({
               <label
                 key={value}
                 className={cn(
-                  "-ml-px flex h-8 cursor-pointer select-none items-center border border-[#d9d9d9] bg-white px-[15px] text-sm text-[rgba(0,0,0,0.85)] transition-colors first:ml-0 first:rounded-l-[2px] last:rounded-r-[2px] hover:text-primary has-[:focus-visible]:relative has-[:focus-visible]:z-10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
+                  "-ml-px flex h-8 cursor-pointer select-none items-center border border-oh-border bg-oh-surface px-[15px] text-sm text-oh-text transition-colors first:ml-0 first:rounded-l-[2px] last:rounded-r-[2px] hover:text-primary has-[:focus-visible]:relative has-[:focus-visible]:z-10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
                   questionTypeInput === value &&
                     "relative z-[1] border-primary bg-primary text-primary-foreground hover:text-primary-foreground"
                 )}

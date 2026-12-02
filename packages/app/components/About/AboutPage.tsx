@@ -5,19 +5,19 @@ import { VerticalDivider } from "../Settings/SettingsPage";
 
 const Title = styled.div`
   text-align: center;
-  color: #212934;
+  color: var(--oh-heading);
   font-weight: 500;
   font-size: 30px;
 `;
 const Description = styled.div`
   text-align: left;
-  color: #5f6b79;
+  color: var(--oh-text-secondary);
   font-size: 14px;
   margin-top: 15px;
 `;
 const ProfilesTitle = styled(Title)`
   text-align: left;
-  border-bottom: 1px solid #cfd6de;
+  border-bottom: 1px solid var(--oh-border-gray);
   font-size: 20px;
   margin-bottom: 10px;
 `;

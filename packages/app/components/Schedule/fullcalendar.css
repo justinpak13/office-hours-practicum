@@ -3,14 +3,24 @@ Most styles in here are for responsiveness on small screens.
 */
 
 .fc-header-toolbar {
-    flex-wrap: wrap; 
-    margin-bottom: .5em;
+  flex-wrap: wrap;
+  margin-bottom: 0.5em;
 }
 
 .fc-header-toolbar .fc-toolbar-chunk {
-    margin-bottom: .5em;
+  margin-bottom: 0.5em;
 }
 
 .fc-day-today {
-    background-color: #e9f6ff !important;
-  }
+  background-color: var(--oh-calendar-today) !important;
+}
+/* Dark mode: FullCalendar's own colour settings */
+.dark .fc {
+  --fc-border-color: var(--oh-border-gray);
+  --fc-page-bg-color: var(--oh-surface);
+  --fc-neutral-bg-color: var(--oh-surface-alt);
+  --fc-neutral-text-color: var(--oh-text-muted);
+  --fc-list-event-hover-bg-color: var(--oh-surface-hover);
+  --fc-now-indicator-color: #ff4d4f;
+  color: var(--oh-text);
+}

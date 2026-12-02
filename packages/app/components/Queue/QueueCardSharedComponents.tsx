@@ -8,13 +8,13 @@ export const Rank = styled.div`
   font-size: 14px;
   line-height: 22px;
   font-weight: 500;
-  color: #595959;
+  color: var(--oh-text-gray);
 `;
 
 export const Text = styled.div`
   font-size: 14px;
   line-height: 22px;
-  color: #595959;
+  color: var(--oh-text-gray);
 `;
 
 export function questionStatusToColor(status: QuestionStatus): string {

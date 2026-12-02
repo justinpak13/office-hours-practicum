@@ -119,6 +119,7 @@ export default function TimeGraph({
           scale={yScale}
           tickValues={yAxisTickValues}
           stroke="#cccccc"
+          lineStyle={{ stroke: "var(--oh-chart-grid)" }}
         />
         <Group left={LEFT_MARGIN} top={TOP_MARGIN}>
           {values.map((value, i) => {

@@ -15,14 +15,14 @@ export const Header = styled.div`
   gap: 8px;
   min-height: 60px;
   padding: 8px 12px;
-  background: #e1e7ec;
+  background: var(--oh-surface-sunken);
 `;
 const Student = styled.div`
   min-width: 0;
 `;
 const Email = styled.div`
   font-size: 12px;
-  color: #8895a6;
+  color: var(--oh-text-slate);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

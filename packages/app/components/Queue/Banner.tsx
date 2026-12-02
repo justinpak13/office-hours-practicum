@@ -31,7 +31,7 @@ const ButtonContainer = styled.div`
 `;
 
 const ContentContainer = styled.div`
-  background: ${({ color }) => color || "#CFD6DE"};
+  background: ${({ color }) => color || "var(--oh-banner-gray)"};
   padding: 12px 24px;
   border-radius: 0 0 6px 6px;
 `;
@@ -110,7 +110,7 @@ export const CircleButton = React.forwardRef<
 export const BannerButton = styled(CircleButton)`
   margin-left: 16px;
   border: 0;
-  background: #fff;
+  background: var(--oh-surface);
 `;
 
 export const BannerPrimaryButton = styled(BannerButton)`
@@ -158,7 +158,7 @@ export const FinishHelpingButton = styled(BannerButton)`
 `;
 
 export const CantFindButton = styled(BannerButton)`
-  background: #fff;
+  background: var(--oh-surface);
   border: 1px solid #e26567;
   color: #e26567;
   &:hover,
@@ -169,12 +169,12 @@ export const CantFindButton = styled(BannerButton)`
 `;
 
 export const RequeueButton = styled(BannerButton)`
-  background: #ffffff;
-  border: 1px solid #f0f0f0;
-  color: #000000;
+  background: var(--oh-surface);
+  border: 1px solid var(--oh-border-light);
+  color: var(--oh-text-black);
   &:hover,
   &:focus {
-    background: #f0f0f0;
-    color: #000000;
+    background: var(--oh-surface-hover);
+    color: var(--oh-text-black);
   }
 `;

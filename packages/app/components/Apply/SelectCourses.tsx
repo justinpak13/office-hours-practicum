@@ -35,8 +35,8 @@ const FormSection = styled.div`
 `;
 
 const CoursesBlock = styled.div`
-  background-color: #fff;
-  border: 1px solid #d9d9d9;
+  background-color: var(--oh-surface);
+  border: 1px solid var(--oh-border);
   border-radius: 2px;
   padding: 5px;
   display: flex;
@@ -49,19 +49,19 @@ const notices = [
     title: "Notice",
     text: "The Admin Portal will start sending data 1 week before the start of the semester. Once it does, this form can be filled out.",
     Icon: TriangleAlert,
-    className: "border-[#ffe58f] bg-[#fffbe6] [&>svg]:text-[#faad14]",
+    className: "border-oh-yellow-border bg-oh-yellow-bg [&>svg]:text-oh-yellow",
   },
   {
     title: "Course list may be out of date",
     text: "This list reflects the courses assigned to you at your last login. If you are missing a course, please log out and log back in to refresh your course data.",
     Icon: Info,
-    className: "border-[#91d5ff] bg-[#e6f7ff] [&>svg]:text-[#1890ff]",
+    className: "border-oh-blue-border bg-oh-blue-bg [&>svg]:text-oh-link",
   },
   {
     title: "New as of Summer 2026",
     text: "You can now register additional courses at any time during the semester. Use the Register More Courses button on your profile settings page to return here.",
     Icon: CircleCheck,
-    className: "border-[#b7eb8f] bg-[#f6ffed] [&>svg]:text-[#52c41a]",
+    className: "border-oh-green-border bg-oh-green-bg [&>svg]:text-oh-green",
   },
 ];
 
@@ -122,10 +122,10 @@ export default function SelectCourses({
           className={cn("mb-4 rounded-[2px] px-6 py-4", className)}
         >
           <Icon className="!left-6 !top-4 size-6" />
-          <AlertTitle className="mb-1 pl-9 text-base font-normal leading-6 text-black/85">
+          <AlertTitle className="mb-1 pl-9 text-base font-normal leading-6 text-oh-text">
             {title}
           </AlertTitle>
-          <AlertDescription className="pl-9 text-sm leading-[22px] text-black/85">
+          <AlertDescription className="pl-9 text-sm leading-[22px] text-oh-text">
             {text}
           </AlertDescription>
         </Alert>
@@ -159,10 +159,10 @@ export default function SelectCourses({
                   setPickerOpen(true);
                 }
               }}
-              className="flex min-h-8 w-full cursor-pointer flex-wrap items-center gap-1 rounded-[2px] border border-[#d9d9d9] bg-white py-[3px] pl-1 pr-8 text-sm relative hover:border-[#40a9ff] focus-visible:border-[#40a9ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1890ff]/20"
+              className="flex min-h-8 w-full cursor-pointer flex-wrap items-center gap-1 rounded-[2px] border border-oh-border bg-oh-surface py-[3px] pl-1 pr-8 text-sm relative hover:border-oh-link-hover focus-visible:border-oh-link-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1890ff]/20"
             >
               {selectedCourses.length === 0 && (
-                <span className="px-2 text-[#bfbfbf]">
+                <span className="px-2 text-oh-text-faint">
                   Please select your courses
                 </span>
               )}
@@ -170,7 +170,7 @@ export default function SelectCourses({
                 pending[idx] ? (
                   <span
                     key={pending[idx].name}
-                    className="inline-flex h-6 max-w-full items-center gap-1 rounded-[2px] border border-[#f0f0f0] bg-[#f5f5f5] pl-2 pr-1"
+                    className="inline-flex h-6 max-w-full items-center gap-1 rounded-[2px] border border-oh-border-light bg-oh-surface-muted pl-2 pr-1"
                   >
                     <span className="truncate">
                       {createSGString(pending[idx])}
@@ -178,7 +178,7 @@ export default function SelectCourses({
                     <button
                       type="button"
                       aria-label={`Remove ${pending[idx].name}`}
-                      className="inline-flex border-0 bg-transparent p-0 text-black/45 hover:text-black/75"
+                      className="inline-flex border-0 bg-transparent p-0 text-oh-text-caption hover:text-oh-text-75"
                       onClick={(e) => {
                         e.stopPropagation();
                         toggleCourse(String(idx));
@@ -189,7 +189,7 @@ export default function SelectCourses({
                   </span>
                 ) : null
               )}
-              <ChevronDown className="absolute right-[11px] size-3 text-black/25" />
+              <ChevronDown className="absolute right-[11px] size-3 text-oh-text-disabled" />
             </div>
           </PopoverTrigger>
           <PopoverContent
@@ -238,7 +238,7 @@ export default function SelectCourses({
             <Badge
               key={course.course?.id}
               variant="outline"
-              className="mr-2 rounded-[2px] border-[#d9d9d9] bg-[#fafafa] px-[6px] py-[2px] text-sm font-normal leading-5 text-black/85"
+              className="mr-2 rounded-[2px] border-oh-border bg-oh-surface-alt px-[6px] py-[2px] text-sm font-normal leading-5 text-oh-text"
             >
               {course.course?.name}
             </Badge>

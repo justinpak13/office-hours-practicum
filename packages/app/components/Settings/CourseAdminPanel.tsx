@@ -21,7 +21,7 @@ interface CourseAdminPageProps {
 
 const VerticalDivider = styled.div`
   @media (min-width: 767px) {
-    border-right: 1px solid #cfd6de;
+    border-right: 1px solid var(--oh-border-gray);
     margin-right: 32px;
   }
 `;
@@ -68,7 +68,7 @@ export default function CourseAdminPanel({
         </p>
         <nav
           aria-label="Course admin"
-          className="flex flex-col gap-1 bg-[#f8f9fb] pt-5"
+          className="flex flex-col gap-1 bg-oh-page pt-5"
         >
           {menuItems.map(({ key, label, Icon, dataCy }) => (
             <Button

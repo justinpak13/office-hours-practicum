@@ -360,7 +360,7 @@ function RenderInsight({
   const small = insightDisplay.size === "small";
   return (
     <Card
-      className="rounded-sm border-[#f0f0f0] shadow-none"
+      className="rounded-sm border-oh-border-light shadow-none"
       style={{
         margin: "0.5%",
         padding: "2px",
@@ -370,13 +370,13 @@ function RenderInsight({
     >
       <CardHeader
         className={cn(
-          "flex-row items-center justify-between gap-1 space-y-0 border-b border-[#f0f0f0] py-0",
+          "flex-row items-center justify-between gap-1 space-y-0 border-b border-oh-border-light py-0",
           small ? "min-h-[38px] px-3" : "min-h-[48px] px-6"
         )}
       >
         <CardTitle
           className={cn(
-            "font-medium leading-snug tracking-normal text-[rgba(0,0,0,0.85)]",
+            "font-medium leading-snug tracking-normal text-oh-text",
             small ? "text-sm" : "text-base"
           )}
         >
