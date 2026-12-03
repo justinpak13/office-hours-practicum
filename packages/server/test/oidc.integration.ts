@@ -121,6 +121,22 @@ describe('Keycloak login (oauth2-proxy)', () => {
       (await UserModel.findOneOrFail({ where: { id: existing.id } }))
         .keycloakSub,
     ).toBeNull();
+    const created = await UserModel.findOneOrFail({
+      where: { id: res.body.id },
+    });
+    expect(created.keycloakSub).toEqual(jordan.sub);
+    expect(created.email).toEqual(existing.email);
+    expect(await UserModel.count()).toEqual(2);
+  });
+
+  it('allows one Keycloak row and one legacy row per email, but not two legacy rows', async () => {
+    const email = 'dup@northeastern.edu';
+    await UserFactory.create({ email });
+    await UserFactory.create({ email, keycloakSub: 'sub-1' });
+    await expect(UserFactory.create({ email })).rejects.toMatchObject({
+      code: '23505',
+    });
+    expect(await UserModel.count({ where: { email } })).toEqual(2);
   });
 
   it('rejects an unverified email', async () => {

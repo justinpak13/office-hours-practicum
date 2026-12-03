@@ -1,7 +1,7 @@
 import { API } from "@koh/api-client";
-import { UpdateProfileParams } from "@koh/common";
+import { joinNames, UpdateProfileParams } from "@koh/common";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { pick } from "lodash";
+import { isEqual, pick } from "lodash";
 import { HeaderTitle } from "./Styled";
 import React, { ReactElement, useEffect } from "react";
 import { useForm } from "react-hook-form";
@@ -19,10 +19,10 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 
-// Same rule as the antd form: required, no trimming
+// Required, and not just spaces (the server rejects those too); not trimmed
 const schema = z.object({
-  firstName: z.string().min(1, "Your name can't be empty!"),
-  lastName: z.string().min(1, "Your name can't be empty!"),
+  firstName: z.string().regex(/\S/, "Your name can't be empty!"),
+  lastName: z.string().regex(/\S/, "Your name can't be empty!"),
 });
 type ProfileForm = z.infer<typeof schema>;
 
@@ -49,6 +49,8 @@ export default function ProfileSettings(): ReactElement {
 
   const editProfile = async (updateProfile: UpdateProfileParams) => {
     const newProfile = { ...profile, ...updateProfile };
+    // NOTE: name is derived from first/last, so keep it in step for the nav bar
+    newProfile.name = joinNames(newProfile.firstName, newProfile.lastName);
     mutate(newProfile, false);
     await API.profile.patch(pick(newProfile, ["firstName", "lastName"]));
     mutate();
@@ -59,7 +61,12 @@ export default function ProfileSettings(): ReactElement {
     const previous = profile;
     try {
       await editProfile(values);
+      const latest = form.getValues(); // includes edits made during the save
       form.reset(values); // saved: the form is clean again
+      // Put back anything changed while the save was in flight, still unsaved
+      for (const k of Object.keys(values) as (keyof ProfileForm)[])
+        if (!isEqual(latest[k], values[k]))
+          form.setValue(k, latest[k], { shouldDirty: true });
       toast.success("Your profile settings have been successfully updated");
     } catch (e) {
       // Undo the optimistic update, even if the refetch can't reach the server

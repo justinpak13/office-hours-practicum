@@ -5,6 +5,7 @@ import {
   GetCourseResponse,
   GetCourseUserInfoResponse,
   QueuePartial,
+  RefreshRosterResponse,
   RegisterCourseParams,
   Role,
   TACheckinTimesResponse,
@@ -32,7 +33,7 @@ import {
 import async from 'async';
 import { EventModel, EventType } from 'profile/event-model.entity';
 import { UserCourseModel } from 'profile/user-course.entity';
-import { DataSource } from 'typeorm';
+import { DataSource, In } from 'typeorm';
 import { Roles } from '../decorators/roles.decorator';
 import { User, UserId } from '../decorators/user.decorator';
 import { CourseRolesGuard } from '../guards/course-roles.guard';
@@ -44,6 +45,10 @@ import { QueueCleanService } from '../queue/queue-clean/queue-clean.service';
 import { QueueSSEService } from '../queue/queue-sse.service';
 import { CourseService } from './course.service';
 import { HeatmapService } from './heatmap.service';
+import {
+  KhouryAdminSyncService,
+  lockMembership,
+} from '../khoury-admin/khoury-admin-sync.service';
 import { CourseSectionMappingModel } from 'login/course-section-mapping.entity';
 
 @Controller('courses')
@@ -55,6 +60,7 @@ export class CourseController {
     private queueSSEService: QueueSSEService,
     private heatmapService: HeatmapService,
     private courseService: CourseService,
+    private khouryAdminSync: KhouryAdminSyncService,
   ) {}
 
   @Get(':id')
@@ -149,7 +155,13 @@ export class CourseController {
       );
     }
 
-    const course_response = { ...course, crns: null };
+    // NOTE: spreading loses class metadata, so @Exclude doesn't apply; strip Khoury fields here
+    const {
+      khourySectionGroupId: _khourySectionGroupId,
+      khouryRosterGeneratedAt: _khouryRosterGeneratedAt,
+      ...rest
+    } = course;
+    const course_response = { ...rest, crns: null };
     try {
       const mappings = await CourseSectionMappingModel.find({
         where: {
@@ -478,6 +490,12 @@ export class CourseController {
     };
   }
 
+  // NOTE: a Keycloak user can share an email with a legacy row. Adding an override picks the Keycloak account (the one that logs in now); deleting removes the override from every account with that email, so a legacy override can still be cleared
+  private async findUserByEmail(email: string): Promise<UserModel | null> {
+    const users = await UserModel.find({ where: { email } });
+    return users.find((u) => u.keycloakSub !== null) ?? users[0] ?? null;
+  }
+
   @Post(':id/update_override')
   @UseGuards(JwtAuthGuard, CourseRolesGuard)
   @Roles(Role.PROFESSOR)
@@ -485,51 +503,65 @@ export class CourseController {
     @Param('id') courseId: number,
     @Body() overrideInfo: UpdateCourseOverrideBody,
   ): Promise<UpdateCourseOverrideResponse> {
-    const user = await UserModel.findOne({
-      where: { email: overrideInfo.email },
-    });
+    const user = await this.findUserByEmail(overrideInfo.email);
     if (!user)
       throw new BadRequestException(
         ERROR_MESSAGES.courseController.noUserFound,
       );
     const userId = user.id;
-    let userCourse = await UserCourseModel.findOne({
-      where: { courseId, userId: user.id },
+    // NOTE: under the same per-(user, course) lock as the Khoury Admin syncs, so a concurrent roster or sign-in sync can't insert a second row
+    const userCourse = await this.connection.transaction(async (m) => {
+      await lockMembership(m, userId, courseId);
+      let uc = await m.findOne(UserCourseModel, {
+        where: { courseId, userId },
+      });
+      if (!uc) {
+        try {
+          uc = await m.save(
+            m.create(UserCourseModel, {
+              userId,
+              courseId,
+              role: overrideInfo.role,
+              override: true,
+            }),
+          );
+        } catch (err) {
+          console.error(err);
+          throw new HttpException(
+            ERROR_MESSAGES.courseController.createCourse,
+            HttpStatus.INTERNAL_SERVER_ERROR,
+          );
+        }
+      } else {
+        uc.override = true;
+        uc.role = overrideInfo.role;
+        try {
+          await m.save(uc);
+        } catch (err) {
+          console.error(err);
+          throw new HttpException(
+            ERROR_MESSAGES.courseController.updateCourse,
+            HttpStatus.INTERNAL_SERVER_ERROR,
+          );
+        }
+      }
+      return uc;
     });
-    if (!userCourse) {
-      try {
-        userCourse = await UserCourseModel.create({
-          userId,
-          courseId,
-          role: overrideInfo.role,
-          override: true,
-        }).save();
-      } catch (err) {
-        console.error(err);
-        throw new HttpException(
-          ERROR_MESSAGES.courseController.createCourse,
-          HttpStatus.INTERNAL_SERVER_ERROR,
-        );
-      }
-    } else {
-      userCourse.override = true;
-      userCourse.role = overrideInfo.role;
-      try {
-        await userCourse.save();
-      } catch (err) {
-        console.error(err);
-        throw new HttpException(
-          ERROR_MESSAGES.courseController.updateCourse,
-          HttpStatus.INTERNAL_SERVER_ERROR,
-        );
-      }
-    }
     return {
       id: userCourse.id,
       role: userCourse.role,
       name: user.name,
       email: user.email,
     };
+  }
+
+  @Post(':id/refresh_roster')
+  @UseGuards(JwtAuthGuard, CourseRolesGuard)
+  @Roles(Role.PROFESSOR, Role.TA)
+  async refreshRoster(
+    @Param('id') courseId: number,
+  ): Promise<RefreshRosterResponse> {
+    return this.khouryAdminSync.refreshRoster(courseId);
   }
 
   @Delete(':id/update_override')
@@ -539,18 +571,21 @@ export class CourseController {
     @Param('id') courseId: number,
     @Body() overrideInfo: UpdateCourseOverrideBody,
   ): Promise<void> {
-    const user = await UserModel.findOne({
+    const users = await UserModel.find({
       where: { email: overrideInfo.email },
     });
-    if (!user)
+    if (users.length === 0)
       throw new BadRequestException(
         ERROR_MESSAGES.courseController.noUserFound,
       );
-    const userId = user.id;
-    const userCourse = await UserCourseModel.findOne({
-      where: { courseId, userId, override: true },
+    const userCourses = await UserCourseModel.find({
+      where: { courseId, userId: In(users.map((u) => u.id)), override: true },
     });
-    await this.courseService.removeUserFromCourse(userCourse);
+    if (userCourses.length === 0)
+      // 404 when no account with this email has an override
+      await this.courseService.removeUserFromCourse(undefined);
+    for (const userCourse of userCourses)
+      await this.courseService.removeUserFromCourse(userCourse);
   }
 
   @Delete(':id/withdraw_course')

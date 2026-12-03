@@ -20,8 +20,9 @@ import { UserModel } from 'profile/user.entity';
 export class LoginController {
   @Get('self_enroll_courses')
   async selfEnrollEnabledAnywhere(): Promise<GetSelfEnrollResponse> {
-    const courses = await CourseModel.find();
-    return { courses: courses.filter((course) => course.selfEnroll) };
+    const courses = await CourseModel.find({ where: { selfEnroll: true } });
+    // NOTE: public route, so return only the CoursePartial shape
+    return { courses: courses.map(({ id, name }) => ({ id, name })) };
   }
 
   @Post('create_self_enroll_override/:id')

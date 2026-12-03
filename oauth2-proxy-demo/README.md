@@ -31,7 +31,7 @@ The app never sees a password, and every request reaches it through oauth2-proxy
 
 ## Run the demo
 
-Unzip the demo, then:
+Unzip the demo. The proxy forwards to the app on port 3000, so run `yarn dev` in the repo first (see DEVELOPING.md). Then:
 
 ```sh
 cd oauth2-proxy-demo

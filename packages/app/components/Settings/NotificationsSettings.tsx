@@ -2,7 +2,7 @@ import { API } from "@koh/api-client";
 import { DesktopNotifPartial, UpdateProfileParams } from "@koh/common";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleHelp, CircleMinus } from "lucide-react";
-import { pick } from "lodash";
+import { isEqual, pick } from "lodash";
 import { HeaderTitle } from "./Styled";
 import React, { ReactElement, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -78,7 +78,12 @@ export default function NotificationsSettings(): ReactElement {
     const previous = profile;
     try {
       await editProfile(values);
+      const latest = form.getValues(); // includes edits made during the save
       form.reset(values);
+      // Put back anything changed while the save was in flight, still unsaved
+      for (const k of Object.keys(values) as (keyof NotificationsForm)[])
+        if (!isEqual(latest[k], values[k]))
+          form.setValue(k, latest[k], { shouldDirty: true });
       toast.success(
         "Your notification settings have been successfully updated"
       );

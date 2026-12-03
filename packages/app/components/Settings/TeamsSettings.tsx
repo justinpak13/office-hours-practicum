@@ -1,7 +1,7 @@
 import { API } from "@koh/api-client";
 import { UpdateProfileParams } from "@koh/common";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { pick } from "lodash";
+import { isEqual, pick } from "lodash";
 import { HeaderTitle } from "./Styled";
 import React, { ReactElement, useEffect } from "react";
 import { useForm } from "react-hook-form";
@@ -69,7 +69,12 @@ export default function TeamsSettings(): ReactElement {
       await editProfile(
         values.includeDefaultMessage ? values : { includeDefaultMessage: false }
       );
+      const latest = form.getValues(); // includes edits made during the save
       form.reset(values);
+      // Put back anything changed while the save was in flight, still unsaved
+      for (const k of Object.keys(values) as (keyof TeamsForm)[])
+        if (!isEqual(latest[k], values[k]))
+          form.setValue(k, latest[k], { shouldDirty: true });
       toast.success("Your profile settings have been successfully updated");
     } catch (e) {
       // Undo the optimistic update, even if the refetch can't reach the server

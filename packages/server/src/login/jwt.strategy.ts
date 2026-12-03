@@ -1,7 +1,11 @@
 import { Strategy as PassportBaseStrategy } from 'passport';
 import { PassportStrategy } from '@nestjs/passport';
-import { Injectable } from '@nestjs/common';
+import { ConsoleLogger, Injectable } from '@nestjs/common';
 import { Request } from 'express';
+import {
+  describeError,
+  KhouryAdminSyncService,
+} from '../khoury-admin/khoury-admin-sync.service';
 import { OidcTokenService } from '../oidc/oidc-token.service';
 import { OidcUserService } from '../oidc/oidc-user.service';
 
@@ -42,9 +46,12 @@ export class JwtStrategy extends PassportStrategy(RequestStrategy, 'jwt') {
   constructor(
     private oidcTokenService: OidcTokenService,
     private oidcUserService: OidcUserService,
+    private khouryAdminSync: KhouryAdminSyncService,
   ) {
     super();
   }
+
+  private readonly logger = new ConsoleLogger(JwtStrategy.name);
 
   async validate(req: Request): Promise<AuthenticatedUser> {
     // Throws 401 if the token is missing or fails any check
@@ -52,6 +59,23 @@ export class JwtStrategy extends PassportStrategy(RequestStrategy, 'jwt') {
       req.headers.authorization,
     );
     const user = await this.oidcUserService.findOrCreate(claims);
+    // Background sync (gated to once a day): login never waits on it or fails from it
+    // NOTE: wrapped so a sync that throws synchronously or returns a non-promise can't fail login
+    void Promise.resolve()
+      .then(() => this.khouryAdminSync.syncIfDue(user))
+      // NOTE: the one place unexpected sync errors are logged (one log call per failed sync, via describeError)
+      .catch((e) => {
+        try {
+          this.logger.error(`Khoury Admin sync failed: ${describeError(e)}`);
+        } catch {
+          // NOTE: logging must never fail login
+          try {
+            this.logger.error('Khoury Admin sync failed (unprintable error)');
+          } catch {
+            // nothing left to try
+          }
+        }
+      });
     return { userId: user.id };
   }
 }

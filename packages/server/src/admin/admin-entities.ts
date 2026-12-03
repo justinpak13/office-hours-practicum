@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AdminResource } from './admin-resource';
 import { Brackets } from 'typeorm';
-import { Role } from '@koh/common';
+import { joinNames, Role } from '@koh/common';
 import { CourseModel } from '../course/course.entity';
 import { QueueModel } from '../queue/queue.entity';
 import { UserModel } from '../profile/user.entity';
@@ -155,9 +155,10 @@ export class UserCourseAdmin extends AdminResource<UserCourseModel> {
     const [entities, count] = await query.getManyAndCount();
     for (const uc of entities as UserCourseModel[]) {
       if (uc.user) {
-        (
-          uc as any
-        ).userId = `${uc.user.firstName} ${uc.user.lastName} <${uc.user.email}> (#${uc.user.id})`;
+        (uc as any).userId = `${joinNames(
+          uc.user.firstName,
+          uc.user.lastName,
+        )} <${uc.user.email}> (#${uc.user.id})`;
       }
       if (uc.course) {
         const semester = uc.course.semester

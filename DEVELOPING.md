@@ -24,13 +24,15 @@
    ADMIN_SESSION_SECRET=dev-only-not-a-secret
    OIDC_ISSUER_URL=http://localhost:8180/realms/staging
    OIDC_CLIENT_ID=dev-officehours
+   KHOURY_ADMIN_URL=http://localhost:4100
+   KHOURY_ADMIN_TOKEN=dev-khoury-admin-token
+   KHOURY_SEMESTER=202710
    ```
 
    This file is not committed. Use your own VAPID keypair here, not the test keypair in `.env.test` (see [Testing](#testing)).
 
-   > **Note:** If the database has problems from a prior run, you may need the newer migration commands:
-   > `yarn migration:generate migration/Name` (instead of `yarn migration:generate -n Name`) and
-   > `yarn migration:run` (instead of `yarn typeorm migration:run`).
+   > **Note:** TypeORM 0.3 takes the migration path instead of `-n`: `yarn migration:generate migration/Name`.
+   > Run migrations with `yarn migration:run` (the bare `yarn typeorm ...` CLI needs `-d data-source.ts` for every command except `migration:create`).
 
 3. Create the uploads folder: `mkdir packages/server/uploads`.
 4. Run `yarn dev:db:up` to start Postgres and Redis in Docker. `yarn dev:db:down` stops them. The Postgres container creates the `dev` and `test` databases on first start.
@@ -51,6 +53,8 @@
 
 Users log in through oauth2-proxy and Keycloak. oauth2-proxy forwards each request with the user's ID token in `Authorization: Bearer …`, and the API verifies it and finds the user by their Keycloak `sub` (`packages/server/src/login/jwt.strategy.ts` and `packages/server/src/oidc`). Signing out goes to `/oauth2/sign_out?rd=/signed-out`. The `/dev` page and the `/api/v1/seeds/*` endpoints only work when `DOMAIN` is not the production URL.
 
+Keycloak users get their courses from Khoury Admin: when a Keycloak request resolves a user, the API starts a background sync for them (section groups by email, memberships by email and NUID), at most once every 24 hours per user (`UserModel.lastKhourySyncAt`). The request never waits on it, and a failed sync is logged and retried 24 hours later. Users without a NUID get section groups only.
+
 ### Ports
 
 These are hardcoded.
@@ -60,12 +64,13 @@ These are hardcoded.
 | 3000 | Dev proxy (`infrastructure/dev/devProxy.js`), which serves the app and the API on one origin |
 | 3001 | Next.js |
 | 3002 | NestJS API |
+| 4100 | Fake Khoury Admin stub (`packages/server/khoury-admin-stub/server.js`), started by `yarn dev` as the `stub` process. Dev only. Override with `KHOURY_STUB_PORT`. People and groups: `packages/server/khoury-admin-stub/README.md` |
 | 5432 | Postgres |
 | 6379 | Redis |
 
 ### Server environment variables
 
-The server loads `packages/server/.env`, then `packages/server/.env.development` when `NODE_ENV` isn't `production`. Tests do not read either file; they use `packages/server/.env.test` (see [Testing](#testing)).
+The server loads `packages/server/.env`, then `packages/server/.env.development` when `NODE_ENV` isn't `production`. If both set a variable, the value in `.env` wins. `yarn dev:stub` reads both files too, so `NODE_ENV=production` set there stops the stub. Tests do not read either file; they use `packages/server/.env.test` (see [Testing](#testing)).
 
 | Variable | Used for |
 |---|---|
@@ -76,7 +81,16 @@ The server loads `packages/server/.env`, then `packages/server/.env.development`
 | `PUBLICKEY`, `PRIVATEKEY`, `EMAIL` | VAPID keypair and contact (`mailto:` or `https:` URL) for web push. The server does not start without them |
 | `UPLOAD_LOCATION` | Folder for profile photos and course calendar files, relative to `packages/server` |
 | `ADMIN_SESSION_SECRET` | Signs admin panel sessions |
+| `KHOURY_ADMIN_URL` | Base URL of the Khoury Admin API that OH calls for course data. In dev this is the stub. `.env.development` is local and untracked, so add `KHOURY_ADMIN_URL=http://localhost:4100` yourself |
+| `KHOURY_ADMIN_TOKEN` | Application token sent as `Authorization: Token <key>` on every Khoury Admin call. There is no default: if it is empty, calls fail before any request is sent. Add `KHOURY_ADMIN_TOKEN=dev-khoury-admin-token` to your `.env.development`. `yarn dev:stub` reads `packages/server/.env` and `.env.development` when they exist, with `.env` winning like it does for the server, so the stub and the server share this value. The stub expects it unless its own `KHOURY_ADMIN_TOKEN` env var says otherwise, and answers 401 to anything else |
+| `KHOURY_SEMESTER` | Semester code the server asks Khoury Admin about, such as `202710` (Fall 2026). Add `KHOURY_SEMESTER=202710` to your `.env.development`. This is the single term used by sign-in sync, so bump it each term |
+| `KHOURY_STUB_PORT` | Port for the fake Khoury Admin stub (default 4100). Read by the stub, not the server |
+| `KHOURY_STUB_FAIL` | Makes the stub fail every request: `500`, `slow` or `badshape`. Read by the stub, not the server |
 | `SENTRY_APM_DSN`, `SERVICE_VERSION` | Optional Sentry setup |
+
+User emails are unique only among legacy rows (`keycloakSub IS NULL`, index `IDX_user_model_email_legacy`), so a Keycloak user can share an email with a legacy row. A local dev database that already holds duplicate legacy emails will fail `synchronize` at boot. Remove the duplicates or run `yarn dev:db:reset`, which wipes all local data.
+
+Semesters are unique per `(season, year)` (index `IDX_semester_model_season_year`). If your local database already has duplicate semesters, `synchronize` fails at boot. To find them, run `SELECT season, year, array_agg(id ORDER BY id) FROM semester_model GROUP BY season, year HAVING count(*) > 1;`. To merge them, move the courses to one id (`UPDATE course_model SET "semesterId" = <kept id> WHERE "semesterId" IN (<other ids>);`) and delete the other semester rows. Before deleting, check that the merge does not leave two courses with the same CRN or section group name in one semester. You can also run `yarn dev:db:reset`, which wipes all local data.
 
 **When you add a required variable**, add it to your `.env.development`, to this table, and to `packages/server/.env.test` with a test-only value. Otherwise tests will pass on machines that have the variable and fail in CI.
 
@@ -123,9 +137,9 @@ Your IDE should do type-checking for you. You can run type-checks manually with 
 
 ## Migrations
 
-In development TypeORM `synchronize` is on, so entity changes are applied to the dev database when the server starts. In production it is off, and schema changes are applied with `yarn typeorm migration:run`.
+In development TypeORM `synchronize` is on, so entity changes are applied to the dev database when the server starts. In production it is off, and schema changes are applied with `yarn migration:run`.
 
-After changing an entity, run `yarn migration:generate -n [migration-name]` and commit the file it writes to `packages/server/migration/`. The script runs `typeorm schema:drop` and `migration:run` against the `DB_URL` database before generating. The TypeORM CLI reads `DB_URL` from `packages/server/.env` only, and defaults to `postgres://postgres@localhost:5432/dev`.
+After changing an entity, run `yarn migration:generate migration/[migration-name]` and commit the file it writes to `packages/server/migration/`. `dev:db:reset` (and so `migration:generate`) refuses to drop any database other than `dev` or `test`. The script runs `dev:db:reset` and `migration:run` against the `DB_URL` database before generating. The TypeORM CLI reads `DB_URL` from `packages/server/.env` only, and defaults to `postgres://postgres@localhost:5432/dev`.
 
 ### Adding an API Route
 
@@ -146,7 +160,7 @@ Server unit tests (`*.spec.ts`) are colocated with the file they test. Server in
 
 Tests read their environment from **`packages/server/.env.test`**, which is committed to the repo. It holds test-only values (including a throwaway VAPID keypair) so tests run the same way on every machine and in CI, without needing `.env.development` or repository secrets.
 
-- Never put real or production secrets in `.env.test`, and never reuse its keys or secrets in `.env.development` or production.
+- Never put real or production secrets in `.env.test`, and never reuse its keys or secrets in `.env.development` or production. The one exception is the placeholder `KHOURY_ADMIN_TOKEN=dev-khoury-admin-token`: it is a fake-server value, not a secret.
 - Keep the file named `.env.test`. The server only loads `.env` and `.env.development`, so these values can never reach a running server.
 - The test database connection is hard-coded in `TestTypeOrmModule` (`packages/server/test/util/`), so `DB_URL` is not needed in `.env.test`.
 

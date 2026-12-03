@@ -9,19 +9,32 @@ import { TestTypeOrmModule, TestConfigModule } from '../../test/util/testUtils';
 import { CourseService } from './course.service';
 import { UserModel } from 'profile/user.entity';
 import { CourseModel } from './course.entity';
-import { Role, UserPartial } from '@koh/common';
+import { ERROR_MESSAGES, Role, UserPartial } from '@koh/common';
 import { LoginCourseService } from 'login/login-course.service';
 import { ProfileService } from '../profile/profile.service';
+import {
+  KhouryAdminSyncService,
+  lockMembership,
+} from '../khoury-admin/khoury-admin-sync.service';
+import { ProfSectionGroupsModel } from 'login/prof-section-groups.entity';
+import { UserCourseModel } from 'profile/user-course.entity';
+import { SemesterFactory } from '../../test/util/factories';
 
 describe('CourseService', () => {
   let service: CourseService;
 
   let conn: DataSource;
+  const syncRoster = jest.fn();
 
   beforeAll(async () => {
     const module: TestingModule = await Test.createTestingModule({
       imports: [TestTypeOrmModule, TestConfigModule],
-      providers: [CourseService, LoginCourseService, ProfileService],
+      providers: [
+        CourseService,
+        LoginCourseService,
+        ProfileService,
+        { provide: KhouryAdminSyncService, useValue: { syncRoster } },
+      ],
     }).compile();
 
     service = module.get<CourseService>(CourseService);
@@ -34,6 +47,219 @@ describe('CourseService', () => {
 
   beforeEach(async () => {
     await conn.synchronize(true);
+    syncRoster.mockReset();
+    syncRoster.mockResolvedValue({ status: 'updated' });
+  });
+
+  describe('registerCourses', () => {
+    const register = async (id?: string) => {
+      const prof = await UserFactory.create();
+      await SemesterFactory.create({ season: 'Fall', year: 2026 });
+      await ProfSectionGroupsModel.create({
+        profId: prof.id,
+        sectionGroups: [
+          { id, crns: [10234], semester: '202710', name: 'CS 2500 Fundies 1' },
+        ],
+      }).save();
+      await service.registerCourses(
+        [
+          {
+            sectionGroupName: 'CS 2500 Fundies 1',
+            name: 'Fundies 1',
+            coordinator_email: 'c@northeastern.edu',
+            iCalURL: 'https://example.com/a.ics',
+            timezone: 'America/New_York',
+          },
+        ],
+        prof.id,
+      );
+      return prof;
+    };
+
+    it('copies the section group id onto the course and syncs after the professor row exists', async () => {
+      let rowsAtSync: number;
+      syncRoster.mockImplementation(async (c: CourseModel) => {
+        rowsAtSync = await UserCourseModel.countBy({ courseId: c.id });
+        return { status: 'updated' };
+      });
+      const prof = await register('sg_120271000000000001');
+      const course = await CourseModel.findOneByOrFail({});
+      expect(course.khourySectionGroupId).toBe('sg_120271000000000001');
+      expect(syncRoster).toHaveBeenCalledTimes(1);
+      expect(syncRoster.mock.calls[0][0].id).toBe(course.id);
+      expect(rowsAtSync).toBe(1);
+      expect(
+        await UserCourseModel.countBy({ courseId: course.id, userId: prof.id }),
+      ).toBe(1);
+    });
+
+    it('stores null when the group has no id', async () => {
+      await register(undefined);
+      expect((await CourseModel.findOneByOrFail({})).khourySectionGroupId).toBe(
+        null,
+      );
+    });
+
+    it.each([
+      [
+        'a rejection',
+        () =>
+          syncRoster.mockRejectedValue(
+            Object.assign(new Error('boom'), {
+              query: 'SELECT secret',
+              parameters: ['000000004'],
+            }),
+          ),
+        /course \d+: .*boom/,
+      ],
+      [
+        'a non-updated result',
+        () =>
+          syncRoster.mockResolvedValue({ status: 'failed', message: 'nope' }),
+        /course \d+: failed: nope/,
+      ],
+    ])(
+      'logs %s as one string, never an error object',
+      async (_n, arrange, re) => {
+        const spy = jest
+          .spyOn(console, 'error')
+          .mockImplementation(() => undefined);
+        try {
+          arrange();
+          await register('sg_120271000000000001');
+          const calls = spy.mock.calls.filter((c) =>
+            String(c[0]).startsWith('Roster sync'),
+          );
+          expect(calls).toHaveLength(1);
+          expect(calls[0]).toHaveLength(1);
+          expect(typeof calls[0][0]).toBe('string');
+          expect(calls[0][0]).toMatch(re);
+          expect(calls[0][0]).not.toContain('SELECT secret');
+          expect(calls[0][0]).not.toContain('000000004');
+        } finally {
+          spy.mockRestore();
+        }
+      },
+    );
+
+    it('rejects a second course on the same section group id with courseAlreadyRegistered', async () => {
+      const prof = await register('sg_120271000000000001');
+      await CourseModel.createQueryBuilder()
+        .update()
+        .set({ sectionGroupName: 'other' })
+        .execute();
+      await expect(
+        service.registerCourses(
+          [
+            {
+              sectionGroupName: 'CS 2500 Fundies 1',
+              name: 'F',
+              coordinator_email: 'c@northeastern.edu',
+              iCalURL: 'https://example.com/a.ics',
+              timezone: 'America/New_York',
+            },
+          ],
+          prof.id,
+        ),
+      ).rejects.toThrow(
+        ERROR_MESSAGES.courseController.courseAlreadyRegistered,
+      );
+    });
+
+    it('still pulls the roster of courses created before a later one fails', async () => {
+      const prof = await register('sg_120271000000000001');
+      await CourseModel.createQueryBuilder()
+        .update()
+        .set({ sectionGroupName: 'other' })
+        .execute();
+      syncRoster.mockClear();
+      const good = await CourseModel.findOneByOrFail({});
+      await SemesterFactory.create({ season: 'Spring', year: 2027 });
+      await ProfSectionGroupsModel.createQueryBuilder()
+        .update()
+        .set({
+          sectionGroups: [
+            { id: 'sg_2', crns: [2], semester: '202730', name: 'Good' },
+            {
+              id: good.khourySectionGroupId,
+              crns: [3],
+              semester: '202710',
+              name: 'Dup',
+            },
+          ],
+        })
+        .execute();
+      const params = (n: string) => ({
+        sectionGroupName: n,
+        name: n,
+        coordinator_email: 'c@northeastern.edu',
+        iCalURL: 'https://example.com/a.ics',
+        timezone: 'America/New_York',
+      });
+      await expect(
+        service.registerCourses([params('Good'), params('Dup')], prof.id),
+      ).rejects.toThrow(
+        ERROR_MESSAGES.courseController.courseAlreadyRegistered,
+      );
+      expect(syncRoster).toHaveBeenCalledTimes(1);
+      expect(syncRoster.mock.calls[0][0].khourySectionGroupId).toBe('sg_2');
+    });
+
+    it('creates the professor row under the membership lock (no duplicate from a concurrent writer)', async () => {
+      const prof = await UserFactory.create();
+      await SemesterFactory.create({ season: 'Fall', year: 2026 });
+      await ProfSectionGroupsModel.create({
+        profId: prof.id,
+        sectionGroups: [
+          {
+            id: 'sg_1',
+            crns: [1],
+            semester: '202710',
+            name: 'CS 2500 Fundies 1',
+          },
+        ],
+      }).save();
+      // NOTE: course id 1 is safe because synchronize(true) in beforeEach resets sequences
+      let registered: Promise<void>;
+      await conn.transaction(async (m) => {
+        await lockMembership(m, prof.id, 1);
+        registered = service.registerCourses(
+          [
+            {
+              sectionGroupName: 'CS 2500 Fundies 1',
+              name: 'F',
+              coordinator_email: 'c@northeastern.edu',
+              iCalURL: 'https://example.com/a.ics',
+              timezone: 'America/New_York',
+            },
+          ],
+          prof.id,
+        );
+        // NOTE: wait until registration is blocked on the lock
+        for (let i = 0; i < 40; i++) {
+          const [{ n }] = await m.query(
+            `SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`,
+          );
+          if (n > 0) break;
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        await m.save(
+          m.create(UserCourseModel, {
+            userId: prof.id,
+            courseId: 1,
+            role: Role.PROFESSOR,
+          }),
+        );
+      });
+      await registered;
+      expect(await UserCourseModel.countBy({ userId: prof.id })).toBe(1);
+    });
+
+    it('still registers when syncRoster rejects', async () => {
+      syncRoster.mockRejectedValue(new Error('boom'));
+      const prof = await register('sg_120271000000000001');
+      expect(await UserCourseModel.countBy({ userId: prof.id })).toBe(1);
+    });
   });
 
   describe('getUserInfo', () => {

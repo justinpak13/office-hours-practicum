@@ -1,3 +1,4 @@
+import { joinNames } from '@koh/common';
 import { Exclude } from 'class-transformer';
 import { INSIGHTS_MAP } from '../insights/insight-objects';
 import {
@@ -16,6 +17,11 @@ import { EventModel } from './event-model.entity';
 import { UserCourseModel } from './user-course.entity';
 import { AlertModel } from '../alerts/alerts.entity';
 
+// NOTE: emails are unique only among legacy rows (no Keycloak sub); a Keycloak user may share an email with one
+@Index('IDX_user_model_email_legacy', ['email'], {
+  unique: true,
+  where: '"keycloakSub" IS NULL',
+})
 @Entity('user_model')
 export class UserModel extends BaseEntity {
   @PrimaryGeneratedColumn()
@@ -38,6 +44,11 @@ export class UserModel extends BaseEntity {
   @Column('text', { nullable: true })
   @Exclude()
   keycloakSub: string | null;
+
+  // When the last Khoury Admin sync was claimed (see KhouryAdminSyncService.syncIfDue)
+  @Column({ type: 'timestamptz', nullable: true })
+  @Exclude()
+  lastKhourySyncAt: Date | null;
 
   @Column('text', { nullable: true })
   firstName: string;
@@ -97,11 +108,13 @@ export class UserModel extends BaseEntity {
 
   @AfterLoad()
   setFullNames(): void {
-    this.name = this.firstName + ' ' + this.lastName;
+    this.name = joinNames(this.firstName, this.lastName);
   }
 
   // Used by the admin panel to label this user in lists and dropdowns
   toString(): string {
-    return `${this.firstName} ${this.lastName} <${this.email}> (#${this.id})`;
+    return `${joinNames(this.firstName, this.lastName)} <${this.email}> (#${
+      this.id
+    })`;
   }
 }
