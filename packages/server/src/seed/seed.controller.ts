@@ -1,23 +1,21 @@
-import { CreateQuestionParams, Role } from '@koh/common';
+import { Role } from '@koh/common';
 import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
 import { AlertModel } from 'alerts/alerts.entity';
 import { CourseSectionMappingModel } from 'login/course-section-mapping.entity';
 import { LastRegistrationModel } from 'login/last-registration-model.entity';
 import { ProfSectionGroupsModel } from 'login/prof-section-groups.entity';
 import { DesktopNotifModel } from 'notification/desktop-notif.entity';
-import { PhoneNotifModel } from 'notification/phone-notif.entity';
 import { EventModel, EventType } from 'profile/event-model.entity';
 import { UserCourseModel } from 'profile/user-course.entity';
 import { UserModel } from 'profile/user.entity';
 import { QuestionGroupModel } from 'question/question-group.entity';
 import { SemesterModel } from 'semester/semester.entity';
-import { Connection, getManager } from 'typeorm';
+import { DataSource, DeepPartial } from 'typeorm';
 import {
   CourseFactory,
   EventFactory,
   QuestionFactory,
   QueueFactory,
-  SemesterFactory,
   UserCourseFactory,
   UserFactory,
 } from '../../test/util/factories';
@@ -27,11 +25,23 @@ import { QuestionModel } from '../question/question.entity';
 import { QueueModel } from '../queue/queue.entity';
 import { SeedService } from './seed.service';
 
+// Keycloak IDs (`sub`) of the seeded users. They match the users with the
+// same IDs in oauth2-proxy-demo/fake-keycloak/users.json, so picking one of
+// them on the fake Keycloak's login page logs in as that seeded user.
+// NOTE: their NUIDs match that file and the stub roster too; Refresh roster matches Keycloak users by NUID only.
+export const SEED_KEYCLOAK_SUBS = {
+  STUDENT_1: 'f6805507-a879-4a0f-88e5-9278dbecafc9',
+  STUDENT_2: 'ca7e14a6-f00c-4639-adea-8b14cff50243',
+  TA_1: '8c6459fe-aa17-43e4-a392-55cee123e13e',
+  TA_2: 'e17bd22a-3a16-49ac-853f-6664fbf31a87',
+  PROFESSOR: '8df5d97a-b65c-460e-b141-2a56600811c1',
+};
+
 @Controller('seeds')
 @UseGuards(NonProductionGuard)
 export class SeedController {
   constructor(
-    private connection: Connection,
+    private dataSource: DataSource,
     private seedService: SeedService,
   ) {}
 
@@ -45,14 +55,14 @@ export class SeedController {
     await this.seedService.deleteAll(UserCourseModel);
     await this.seedService.deleteAll(EventModel);
     await this.seedService.deleteAll(DesktopNotifModel);
-    await this.seedService.deleteAll(PhoneNotifModel);
     await this.seedService.deleteAll(AlertModel);
     await this.seedService.deleteAll(UserModel);
     await this.seedService.deleteAll(CourseSectionMappingModel);
     await this.seedService.deleteAll(CourseModel);
     await this.seedService.deleteAll(SemesterModel);
-    const manager = getManager();
-    manager.query('ALTER SEQUENCE user_model_id_seq RESTART WITH 1;');
+    await this.dataSource.query(
+      'ALTER SEQUENCE user_model_id_seq RESTART WITH 1;',
+    );
 
     return 'Data successfully reset';
   }
@@ -75,31 +85,41 @@ export class SeedController {
       where: { name: 'CS 2500' },
     });
     if (!courseExists) {
-      // possible collision:
-      // If the dev env is active at midnight, the cron job will rescrape events from the ical which
-      // synthetically creates events centered around your time.
-      // But since the semester is centered in Fall 2020,
-      // the events will get filtered out since they arent in that date.
-      // you will need to reseed data!
-      const semester = await SemesterFactory.create({
+      // NOTE: the semester, section group and CRNs must match KHOURY_SEMESTER (202710 = Fall 2026) and the
+      // Khoury Admin stub's data for li.edwa, so sign-in sync, Refresh roster and /apply all see this course.
+      // Bump them together each term.
+      // NOTE: insert-or-ignore then read, so a concurrent seed can't create a second Fall 2026 row
+      await SemesterModel.createQueryBuilder()
+        .insert()
+        .values({ season: 'Fall', year: 2026 })
+        .orIgnore()
+        .execute();
+      const semester = await SemesterModel.findOneByOrFail({
         season: 'Fall',
-        year: 2020,
+        year: 2026,
       });
-      await CourseFactory.create({
+      const seeded = await CourseFactory.create({
         timezone: 'America/New_York',
         semesterId: semester.id,
+        sectionGroupName: 'CS 2500 Fundies 1',
+        khourySectionGroupId: 'sg_120271000000000001',
       });
+      await CourseSectionMappingModel.insert(
+        [10234, 10235].map((crn) => ({ crn, courseId: seeded.id })),
+      );
     }
 
     const course = await CourseModel.findOne({
       where: { name: 'CS 2500' },
     });
 
-    const userExists = await UserModel.findOne();
+    const [userExists] = await UserModel.find({ take: 1 });
     if (!userExists) {
       // Student 1
       const user1 = await UserFactory.create({
         email: 'liu.sta@northeastern.edu',
+        nuid: '000000004',
+        keycloakSub: SEED_KEYCLOAK_SUBS.STUDENT_1,
         firstName: 'Stanley',
         lastName: 'Liu',
       });
@@ -112,6 +132,8 @@ export class SeedController {
       // Student 2
       const user2 = await UserFactory.create({
         email: 'takayama.a@northeastern.edu',
+        nuid: '000000005',
+        keycloakSub: SEED_KEYCLOAK_SUBS.STUDENT_2,
         firstName: 'Alex',
         lastName: 'Takayama',
       });
@@ -125,6 +147,8 @@ export class SeedController {
       // TA 1
       const user3 = await UserFactory.create({
         email: 'stenzel.w@northeastern.edu',
+        nuid: '000000006',
+        keycloakSub: SEED_KEYCLOAK_SUBS.TA_1,
         firstName: 'Will',
         lastName: 'Stenzel',
       });
@@ -136,6 +160,8 @@ export class SeedController {
       // TA 2
       const user4 = await UserFactory.create({
         email: 'chu.daj@northeastern.edu',
+        nuid: '000000007',
+        keycloakSub: SEED_KEYCLOAK_SUBS.TA_2,
         firstName: 'Da-Jin',
         lastName: 'Chu',
       });
@@ -147,6 +173,8 @@ export class SeedController {
       // Professor (Snarky!!)
       const user5 = await UserFactory.create({
         email: 'li.edwa@northeastern.edu',
+        nuid: '000000008',
+        keycloakSub: SEED_KEYCLOAK_SUBS.PROFESSOR,
         firstName: 'Eddy',
         lastName: 'Li',
         photoURL:
@@ -237,7 +265,7 @@ export class SeedController {
 
   @Get('fill_queue')
   async fillQueue(): Promise<string> {
-    const queue = await QueueModel.findOne();
+    const [queue] = await QueueModel.find({ take: 1 });
 
     await QuestionFactory.create({
       queue: queue,
@@ -255,18 +283,54 @@ export class SeedController {
     return 'Data successfully seeded';
   }
 
+  // With `user`, the user is the one with that Keycloak `sub` (created if
+  // needed), so logging in as that fake Keycloak user through oauth2-proxy
+  // logs in as them. Their profile is set to match Keycloak's, because every
+  // request copies it from the token.
   @Post('createUser')
   async createUser(
-    @Body() body: { role: Role; courseId: number },
+    @Body()
+    body: {
+      role: Role;
+      courseId: number;
+      user?: {
+        keycloakSub: string;
+        email: string;
+        firstName?: string;
+        lastName?: string;
+        nuid?: string;
+      };
+    },
   ): Promise<UserCourseModel> {
-    let ta: UserCourseModel;
+    const options: DeepPartial<UserCourseModel> = { role: body.role };
     if (body.courseId) {
-      const course = await CourseModel.findOneOrFail(body.courseId);
-      ta = await UserCourseFactory.create({ role: body.role, course: course });
-    } else {
-      ta = await UserCourseFactory.create({ role: body.role });
+      options.course = await CourseModel.findOneOrFail({
+        where: { id: body.courseId },
+      });
     }
-    return ta;
+    if (body.user) {
+      const profile = {
+        email: body.user.email.toLowerCase(),
+        firstName: body.user.firstName ?? null,
+        lastName: body.user.lastName ?? null,
+        nuid: body.user.nuid ?? null,
+      };
+      const existing = await UserModel.findOne({
+        where: { keycloakSub: body.user.keycloakSub },
+      });
+      if (existing) {
+        await UserModel.update(existing.id, profile);
+        options.user = await UserModel.findOneOrFail({
+          where: { id: existing.id },
+        });
+      } else {
+        options.user = await UserFactory.create({
+          ...profile,
+          keycloakSub: body.user.keycloakSub,
+        });
+      }
+    }
+    return UserCourseFactory.create(options);
   }
 
   @Post('createQueue')
@@ -283,7 +347,9 @@ export class SeedController {
       allowQuestions: body.allowQuestions ?? false,
     };
     if (body.courseId) {
-      const course = await CourseModel.findOneOrFail(body.courseId);
+      const course = await CourseModel.findOneOrFail({
+        where: { id: body.courseId },
+      });
       options['course'] = course;
     }
     const queue: QueueModel = await QueueFactory.create(options);
@@ -294,18 +360,22 @@ export class SeedController {
   async createQuestion(
     @Body()
     body: {
-      queueId: number;
-      studentId: number;
-      data: CreateQuestionParams;
-    },
+      queueId?: number;
+      studentId?: number;
+      data?: DeepPartial<QuestionModel>;
+    } = {},
   ): Promise<QuestionModel> {
     const options = {};
     if (body.queueId) {
-      const queue = await QueueModel.findOneOrFail(body.queueId);
+      const queue = await QueueModel.findOneOrFail({
+        where: { id: body.queueId },
+      });
       options['queue'] = queue;
     }
     if (body.studentId) {
-      const student = await UserModel.findOneOrFail(body.studentId);
+      const student = await UserModel.findOneOrFail({
+        where: { id: body.studentId },
+      });
       options['creator'] = student;
     }
     const question: QuestionModel = await QuestionFactory.create({
@@ -329,7 +399,9 @@ export class SeedController {
       officeHours: [],
     };
     if (body.courseId) {
-      const course = await CourseModel.findOneOrFail(body.courseId);
+      const course = await CourseModel.findOneOrFail({
+        where: { id: body.courseId },
+      });
       options['course'] = course;
     }
     return await QueueFactory.create(options);

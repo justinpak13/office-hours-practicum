@@ -5,21 +5,27 @@ set -e
 
 SUB='No changes in database schema were found'
 {
-  log=$(yarn migration:generate -n CHECK 2>&1)
+  log=$(yarn migration:generate migration/CHECK 2>&1)
 } || {
   echo "$log"
   if [[ "$log" == *"$SUB"* ]]; then
     echo 'NO MIGRATIONS NEEDED.'
     exit 0
   fi
+  # NOTE: any other failure (e.g. DB connection) must not pass the check
+  echo 'migration:generate failed for an unexpected reason.'
+  exit 1
 }
 
 echo "$log"
 
 # Check if migration file exists
 if ls packages/server/migration/*-CHECK.ts 1> /dev/null 2>&1; then
-  git fetch origin master
-  FILE=$(git diff origin/master --name-only packages/server/**/*.entity.ts | head -n 1)
-  echo "File $FILE: TypeORM entities were changed. You must generate a migration with: yarn migration:generate -n MIGRATION_NAME."
+  # NOTE: GITHUB_BASE_REF is set by the pull_request event
+  BASE=${GITHUB_BASE_REF:-main}
+  rm -f packages/server/migration/*-CHECK.ts
+  git fetch origin "$BASE"
+  FILE=$(git diff "origin/$BASE" --name-only packages/server/**/*.entity.ts | head -n 1)
+  echo "File $FILE: TypeORM entities were changed. You must generate a migration with: yarn migration:generate migration/MIGRATION_NAME."
   exit 1
 fi

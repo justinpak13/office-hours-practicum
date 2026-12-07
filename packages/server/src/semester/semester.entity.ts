@@ -3,11 +3,13 @@ import {
   BaseEntity,
   Column,
   Entity,
+  Index,
   OneToMany,
   PrimaryGeneratedColumn,
 } from 'typeorm';
 import { CourseModel } from '../course/course.entity';
 
+@Index('IDX_semester_model_season_year', ['season', 'year'], { unique: true })
 @Entity('semester_model')
 export class SemesterModel extends BaseEntity {
   @PrimaryGeneratedColumn()

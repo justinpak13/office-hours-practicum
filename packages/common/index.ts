@@ -3,18 +3,16 @@ import {
   IsArray,
   IsBoolean,
   IsDate,
-  IsDefined,
   IsEnum,
   IsInt,
-  IsNotEmpty,
   IsNumber,
   IsObject,
   IsOptional,
   IsString,
+  Matches,
   ValidateIf,
 } from "class-validator";
 import "reflect-metadata";
-import { Cache } from "cache-manager";
 
 export const PROD_URL = "https://officehours.khoury.northeastern.edu";
 export const STAGING_URL = "https://staging.khouryofficehours.com";
@@ -70,8 +68,6 @@ export class User {
   desktopNotifsEnabled!: boolean;
   @Type(() => DesktopNotifPartial)
   desktopNotifs!: DesktopNotifPartial[];
-  phoneNotifsEnabled!: boolean;
-  phoneNumber!: string;
   insights!: string[];
 }
 
@@ -324,49 +320,12 @@ export type DesktopNotifBody = {
   name?: string;
 };
 
-export type PhoneNotifBody = {
-  phoneNumber: string;
-};
-
 // =================== API Route Types ===========================
 // On backend, validated with https://docs.nestjs.com/techniques/validation
 // API route Params and Responses
 
 // Office Hours Response Types
 export class GetProfileResponse extends User {}
-
-export class KhouryDataParams {
-  @IsString()
-  email!: string;
-
-  @IsString()
-  first_name!: string;
-
-  @IsString()
-  last_name!: string;
-
-  @IsInt()
-  campus!: number;
-
-  @IsOptional()
-  @IsString()
-  photo_url!: string;
-
-  @IsOptional()
-  @IsDefined() // TODO: use ValidateNested instead, for some reason it's crunked
-  courses!: KhouryCourse[] | KhouryProfCourse[];
-}
-
-export class KhouryCourse {
-  @IsInt()
-  crn!: number;
-
-  @IsString()
-  semester!: string;
-
-  @IsEnum(String)
-  role!: "TA" | "Student";
-}
 
 export class KhouryProfCourse {
   // List of CRN's in the section group
@@ -379,41 +338,49 @@ export class KhouryProfCourse {
   // Section group name
   @IsString()
   name!: string;
+
+  // Khoury Admin's stable section group id
+  @IsOptional()
+  @IsString()
+  id?: string;
 }
 
-export function isKhouryCourse(
-  c: KhouryCourse | KhouryProfCourse
-): c is KhouryCourse {
-  return (
-    (c as KhouryCourse).role !== undefined &&
-    (c as KhouryCourse).crn !== undefined
-  );
+export type RefreshRosterStatus =
+  | "updated"
+  | "unchanged"
+  | "skipped"
+  | "failed";
+
+export class RefreshRosterResponse {
+  status!: RefreshRosterStatus;
+  message!: string;
 }
 
-export interface KhouryRedirectResponse {
-  redirect: string;
-}
+// NOTE: names can be null or blank; skip those parts so we never show "null"
+export const joinNames = (
+  firstName?: string | null,
+  lastName?: string | null
+): string =>
+  [firstName, lastName]
+    .map((n) => n?.trim())
+    .filter(Boolean)
+    .join(" ");
 
 export class UpdateProfileParams {
   @IsBoolean()
   @IsOptional()
   desktopNotifsEnabled?: boolean;
 
-  @IsBoolean()
-  @IsOptional()
-  phoneNotifsEnabled?: boolean;
-
-  @ValidateIf((o) => o.phoneNotifsEnabled)
+  // NOTE: optional, but when sent it must contain a non-space character.
+  // ValidateIf instead of IsOptional, which would let null through.
+  @ValidateIf((_, v) => v !== undefined)
   @IsString()
-  @IsNotEmpty()
-  phoneNumber?: string;
-
-  @IsString()
-  @IsOptional()
+  @Matches(/\S/, { message: "firstName can't be empty" })
   firstName?: string;
 
+  @ValidateIf((_, v) => v !== undefined)
   @IsString()
-  @IsOptional()
+  @Matches(/\S/, { message: "lastName can't be empty" })
   lastName?: string;
 
   @IsString()
@@ -722,28 +689,6 @@ export class SSEQueueResponse {
   questions?: ListQuestionsResponse;
 }
 
-export interface TwilioBody {
-  ToCountry: string;
-  ToState: string;
-  SmsMessageSid: string;
-  NumMedia: string;
-  ToCity: string;
-  FromZip: string;
-  SmsSid: string;
-  FromState: string;
-  SmsStatus: string;
-  FromCity: string;
-  Body: string;
-  FromCountry: string;
-  To: string;
-  ToZip: string;
-  NumSegments: string;
-  MessageSid: string;
-  AccountSid: string;
-  From: string;
-  ApiVersion: string;
-}
-
 export interface GetReleaseNotesResponse {
   releaseNotes: unknown;
   lastUpdatedUnixTime: number;
@@ -760,6 +705,11 @@ export type InsightDisplayInfo = {
   size: "small" | "default";
 };
 
+// Minimal cache contract so common needs no Nest/cache runtime dependency
+export interface InsightCache {
+  wrap<T>(key: string, loader: () => Promise<T>): Promise<T>;
+}
+
 export interface InsightObject {
   displayName: string;
   description: string;
@@ -768,7 +718,7 @@ export interface InsightObject {
   size: "default" | "small";
   compute: (
     insightFilters: any,
-    cacheManager?: Cache
+    cacheManager?: InsightCache
   ) => Promise<PossibleOutputTypes>;
 }
 
@@ -881,19 +831,6 @@ export const ERROR_MESSAGES = {
     saveQError: "Unable to save a question",
     notFound: "Question not found",
     unableToNotifyUser: "Unable to notify user",
-  },
-  loginController: {
-    receiveDataFromKhoury: "Invalid request signature",
-    invalidPayload: "The decoded JWT payload is invalid",
-    invalidTempJWTToken: "Error occurred while signing a JWT token",
-    addUserFromKhoury:
-      "Error occurred while translating account from Khoury to Office Hours",
-  },
-  notificationController: {
-    messageNotFromTwilio: "Message not from Twilio",
-  },
-  notificationService: {
-    registerPhone: "phone number invalid",
   },
   questionRoleGuard: {
     questionNotFound: "Question not found",

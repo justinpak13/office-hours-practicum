@@ -6,12 +6,12 @@ import {
 } from 'login/last-registration-model.entity';
 import { LoginCourseService } from 'login/login-course.service';
 import { ProfSectionGroupsModel } from 'login/prof-section-groups.entity';
-import { Connection } from 'typeorm';
+import { DataSource } from 'typeorm';
 
 @Injectable()
 export class ProfileService {
   constructor(
-    private connection: Connection,
+    private connection: DataSource,
     private loginCourseService: LoginCourseService,
   ) {}
 
@@ -32,7 +32,7 @@ export class ProfileService {
 
     const pendingCourses = [];
 
-    for (const c of profCourses.sectionGroups) {
+    for (const c of this.validGroups(profCourses.sectionGroups)) {
       // current semester does not match last time prof registered, there may be pending courses
       if (
         c.crns.length !== 0 &&
@@ -57,7 +57,7 @@ export class ProfileService {
     });
     if (!profCourses) return false;
 
-    for (const c of profCourses.sectionGroups) {
+    for (const c of this.validGroups(profCourses.sectionGroups)) {
       if (c.crns.length !== 0) {
         const courseCRN = c.crns[0];
         const profCourse = await this.loginCourseService.courseCRNToCourse(
@@ -68,6 +68,19 @@ export class ProfileService {
       }
     }
     return false;
+  }
+
+  // NOTE: a stored group with a bad semester code is skipped (and logged) so the profile still loads
+  private validGroups(groups: KhouryProfCourse[]): KhouryProfCourse[] {
+    return groups.filter((g) => {
+      try {
+        this.loginCourseService.parseKhourySemester(g.semester);
+        return true;
+      } catch (e) {
+        console.error(`Skipping section group ${g.name}: ${e.message}`);
+        return false;
+      }
+    });
   }
 
   public async resetRegistration(userId: number): Promise<void> {

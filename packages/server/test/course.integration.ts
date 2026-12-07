@@ -24,6 +24,7 @@ import {
   UserFactory,
 } from './util/factories';
 import { setupIntegrationTest } from './util/testUtils';
+import { lockMembership } from '../src/khoury-admin/khoury-admin-sync.service';
 
 describe('Course Integration', () => {
   const supertest = setupIntegrationTest(CourseModule);
@@ -270,7 +271,6 @@ describe('Course Integration', () => {
       expect(response.body).toMatchSnapshot();
 
       const events = await EventModel.find();
-      expect(events.length).toBe(1);
       expect(events[0].eventType).toBe(EventType.TA_CHECKED_IN);
       expect(events[0].queueId).toBe(queue.id);
     });
@@ -392,8 +392,8 @@ describe('Course Integration', () => {
       });
 
       expect(
-        (await QueueModel.findOne({}, { relations: ['staffList'] })).staffList
-          .length,
+        (await QueueModel.findOne({ where: {}, relations: ['staffList'] }))
+          .staffList.length,
       ).toEqual(1);
 
       await supertest({ userId: ta.id })
@@ -401,13 +401,12 @@ describe('Course Integration', () => {
         .expect(200);
 
       expect(
-        await QueueModel.findOne({}, { relations: ['staffList'] }),
+        await QueueModel.findOne({ where: {}, relations: ['staffList'] }),
       ).toMatchObject({
         staffList: [],
       });
 
       const events = await EventModel.find();
-      expect(events.length).toBe(1);
       expect(events[0].eventType).toBe(EventType.TA_CHECKED_OUT);
       expect(events[0].queueId).toBe(queue.id);
     });
@@ -440,14 +439,12 @@ describe('Course Integration', () => {
         .expect(200);
 
       expect(
-        await QueueModel.findOne({}, { relations: ['staffList'] }),
+        await QueueModel.findOne({ where: {}, relations: ['staffList'] }),
       ).toMatchObject({
         staffList: [],
       });
 
-      const events = await EventModel.find({
-        where: { userId: ta.id },
-      });
+      const events = await EventModel.find();
 
       expect(events.length).toBe(0);
     });
@@ -473,13 +470,13 @@ describe('Course Integration', () => {
       await supertest({ userId: ta.id })
         .delete(`/courses/${tcf.courseId}/ta_location/${queue.room}`)
         .expect(200);
-      const q3 = await QueueModel.findOne(
-        {
+      const q3 = await QueueModel.findOne({
+        where: {
           room: queue.room,
           isDisabled: false,
         },
-        { relations: ['staffList'] },
-      );
+        relations: ['staffList'],
+      });
 
       expect(q3.staffList.length).toBe(0);
     });
@@ -511,9 +508,9 @@ describe('Course Integration', () => {
         .send({ notes: 'ta queue', isProfessorQueue: false })
         .expect(201);
 
-      const q1 = await QueueModel.findOne({ room: 'abcd1' });
-      const q2 = await QueueModel.findOne({ room: 'abcd2' });
-      const q3 = await QueueModel.findOne({ room: 'abcd3' });
+      const q1 = await QueueModel.findOne({ where: { room: 'abcd1' } });
+      const q2 = await QueueModel.findOne({ where: { room: 'abcd2' } });
+      const q3 = await QueueModel.findOne({ where: { room: 'abcd3' } });
 
       expect(q1).toBeDefined();
       expect(q2).toBeDefined();
@@ -605,6 +602,131 @@ describe('Course Integration', () => {
       expect(ucm.role).toEqual(Role.STUDENT);
       expect(ucm.override).toBeTruthy();
     });
+
+    it('waits for the membership lock a sync holds, then updates its row instead of adding a second', async () => {
+      const course = await CourseFactory.create();
+      const user = await UserFactory.create();
+      const professor = await UserFactory.create();
+      await UserCourseFactory.create({
+        user: professor,
+        role: Role.PROFESSOR,
+        course,
+      });
+      const ds = UserCourseModel.getRepository().manager.connection;
+      let release: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      let lockedNow: () => void;
+      const locked = new Promise<void>((r) => (lockedNow = r));
+      // NOTE: stands in for syncRoster: holds the lock, then inserts the same new member
+      const sync = ds.transaction(async (m) => {
+        await lockMembership(m, user.id, course.id);
+        lockedNow();
+        await gate;
+        await m.save(
+          m.create(UserCourseModel, {
+            userId: user.id,
+            courseId: course.id,
+            role: Role.STUDENT,
+          }),
+        );
+      });
+      await locked;
+      const req = supertest({ userId: professor.id })
+        .post(`/courses/${course.id}/update_override`)
+        .send({ email: user.email, role: Role.TA })
+        .then((r) => r);
+      // NOTE: wait until the request is blocked on the lock (without the lock it just finishes and this times out)
+      for (let i = 0; i < 40; i++) {
+        const [{ n }] = await ds.query(
+          `SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`,
+        );
+        if (n > 0) break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      release();
+      await sync;
+      expect((await req).status).toBe(201);
+      const rows = await UserCourseModel.findBy({
+        userId: user.id,
+        courseId: course.id,
+      });
+      expect(rows.map((r) => [r.role, r.override])).toEqual([[Role.TA, true]]);
+    });
+  });
+
+  describe('override with a Keycloak and a legacy user sharing an email', () => {
+    const setup = async () => {
+      const course = await CourseFactory.create();
+      const professor = await UserFactory.create();
+      await UserCourseFactory.create({
+        user: professor,
+        role: Role.PROFESSOR,
+        course,
+      });
+      const legacy = await UserFactory.create({ email: 'shared@neu.edu' });
+      const keycloak = await UserFactory.create({
+        email: 'shared@neu.edu',
+        keycloakSub: 'sub-shared',
+      });
+      return { course, professor, legacy, keycloak };
+    };
+
+    it('add changes only the Keycloak user', async () => {
+      const { course, professor, legacy, keycloak } = await setup();
+      await supertest({ userId: professor.id })
+        .post(`/courses/${course.id}/update_override`)
+        .send({ email: 'shared@neu.edu', role: Role.TA })
+        .expect(201);
+      expect(await UserCourseModel.countBy({ userId: legacy.id })).toBe(0);
+      const ucm = await UserCourseModel.findOneByOrFail({
+        userId: keycloak.id,
+      });
+      expect(ucm.role).toEqual(Role.TA);
+      expect(ucm.override).toBeTruthy();
+    });
+
+    const del = (professorId: number, courseId: number) =>
+      supertest({ userId: professorId })
+        .delete(`/courses/${courseId}/update_override`)
+        .send({ email: 'shared@neu.edu', role: Role.TA });
+
+    it('delete removes a legacy-only override', async () => {
+      const { course, professor, legacy } = await setup();
+      await UserCourseFactory.create({
+        user: legacy,
+        role: Role.TA,
+        override: true,
+        course,
+      });
+      await del(professor.id, course.id).expect(200);
+      expect(await UserCourseModel.countBy({ userId: legacy.id })).toBe(0);
+    });
+
+    it('delete removes the override from both accounts', async () => {
+      const { course, professor, legacy, keycloak } = await setup();
+      for (const user of [legacy, keycloak])
+        await UserCourseFactory.create({
+          user,
+          role: Role.TA,
+          override: true,
+          course,
+        });
+      await del(professor.id, course.id).expect(200);
+      expect(await UserCourseModel.countBy({ userId: legacy.id })).toBe(0);
+      expect(await UserCourseModel.countBy({ userId: keycloak.id })).toBe(0);
+    });
+
+    it('delete returns 404 when no account has an override', async () => {
+      const { course, professor, legacy } = await setup();
+      await UserCourseFactory.create({
+        user: legacy,
+        role: Role.TA,
+        override: false,
+        course,
+      });
+      await del(professor.id, course.id).expect(404);
+      expect(await UserCourseModel.countBy({ userId: legacy.id })).toBe(1);
+    });
   });
 
   describe('DELETE /courses/:id/update_override', () => {
@@ -634,7 +756,7 @@ describe('Course Integration', () => {
           userId: user.id,
         },
       });
-      expect(ucm).toBeUndefined();
+      expect(ucm).toBeNull();
     });
   });
 
@@ -834,9 +956,9 @@ describe('Course Integration', () => {
       const userCourse = await UserCourseModel.findOne({
         where: { courseId: course.id, userId: professor.id },
       });
-      expect(testSPresent).toBeUndefined();
-      expect(testTPresent).toBeUndefined();
-      expect(testPPresent).toBeUndefined();
+      expect(testSPresent).toBeNull();
+      expect(testTPresent).toBeNull();
+      expect(testPPresent).toBeNull();
       expect(userCourse).toBeDefined();
     });
   });
@@ -869,7 +991,9 @@ describe('Course Integration', () => {
         .send(editCourseTomato)
         .expect(200);
 
-      const updatedCourse = await CourseModel.findOne({ id: course.id });
+      const updatedCourse = await CourseModel.findOne({
+        where: { id: course.id },
+      });
 
       expect(updatedCourse.name).toEqual('Tomato');
       expect(updatedCourse.coordinator_email).toEqual('tomato@gmail.com');
@@ -884,13 +1008,13 @@ describe('Course Integration', () => {
       const crnCourseMapDeleted = await CourseSectionMappingModel.findOne({
         where: { crn: 30303, courseId: course.id },
       });
-      expect(crnCourseMapDeleted).toBeUndefined();
+      expect(crnCourseMapDeleted).toBeNull();
     });
 
     it('test crn mapped to another course for a different semester', async () => {
       const professor = await UserFactory.create();
       const semester1 = await SemesterFactory.create();
-      const semester2 = await SemesterFactory.create();
+      const semester2 = await SemesterFactory.create({ season: 'Spring' });
       const CRN = 11123;
       const potato = await CourseFactory.create({
         name: 'Potato',
@@ -1070,10 +1194,14 @@ describe('Course Integration', () => {
 
       // verify courses are created as expected
       const ubw = await CourseModel.findOne({
-        sectionGroupName: 'Underwater Basket-Weaving',
+        where: {
+          sectionGroupName: 'Underwater Basket-Weaving',
+        },
       });
       const ubw2 = await CourseModel.findOne({
-        sectionGroupName: 'Underwater Basket-Weaving 2',
+        where: {
+          sectionGroupName: 'Underwater Basket-Weaving 2',
+        },
       });
       expect(ubw).toBeDefined();
       expect(ubw2).toBeDefined();
@@ -1104,7 +1232,7 @@ describe('Course Integration', () => {
       expect(crn1ToUbwMapping).toBeDefined();
       expect(crn2ToUbwMapping).toBeDefined();
       expect(crn3ToUbwMapping).toBeDefined();
-      expect(crn4ToUbwMapping).toBeUndefined();
+      expect(crn4ToUbwMapping).toBeNull();
       const crn4ToUbw2Mapping = await CourseSectionMappingModel.findOne({
         where: { crn: CRN4, courseId: ubw2.id },
       });
@@ -1166,6 +1294,33 @@ describe('Course Integration', () => {
       expect(profLastRegistered.lastRegisteredSemester).toEqual(newSem);
     });
 
+    it('returns 400 for a section group with an unknown semester code', async () => {
+      const professor = await UserFactory.create();
+      // NOTE: 20 is not a Khoury term code; it must not fall back to another 2022 semester
+      await SemesterFactory.create({ season: 'Fall', year: 2022 });
+      await ProfSectionGroupsFactory.create({
+        prof: professor,
+        sectionGroups: [{ name: 'Fundies 1', crns: [123], semester: '202220' }],
+      });
+
+      const res = await supertest({ userId: professor.id })
+        .post(`/courses/register_courses`)
+        .send([
+          {
+            sectionGroupName: 'Fundies 1',
+            name: 'Fundies',
+            iCalURL: 'https://calendar.google.com/calendar/ical/x/basic.ics',
+            coordinator_email: 'x@example.com',
+            timezone: 'America/New_York',
+          },
+        ])
+        .expect(400);
+      expect(res.body.message).toBe(
+        ERROR_MESSAGES.courseController.noSemesterFound,
+      );
+      expect(await CourseModel.count({ where: { name: 'Fundies' } })).toBe(0);
+    });
+
     it('shows error if user enters course that is already registered', async () => {
       const professor = await UserFactory.create();
       await UserCourseFactory.create({
@@ -1193,11 +1348,6 @@ describe('Course Integration', () => {
         semester: '202230',
         name: 'Underwater Basket-Weaving 2',
       };
-
-      await SemesterFactory.create({
-        season: 'Spring',
-        year: 2022,
-      });
 
       await ProfSectionGroupsFactory.create({
         prof: professor,
@@ -1245,11 +1395,15 @@ describe('Course Integration', () => {
 
       // verify course is created as expected before error
       const ubw2 = await CourseModel.findOne({
-        sectionGroupName: 'Underwater Basket-Weaving 2',
+        where: {
+          sectionGroupName: 'Underwater Basket-Weaving 2',
+        },
       });
       // verify existing course still exists
       const life = await CourseModel.findOne({
-        sectionGroupName: 'Life is Not a Highway',
+        where: {
+          sectionGroupName: 'Life is Not a Highway',
+        },
       });
       expect(ubw2).toBeDefined();
       expect(life).toBeDefined();

@@ -7,21 +7,16 @@ export class BackfillMakeEmptyPhotoURLNull {
   @Command({
     command: 'backfill:make-empty-photoURL-null',
     describe: 'changes empty string photoURLs to null',
-    autoExit: true,
   })
   async fix(): Promise<void> {
-    let countOfChanged = 0;
-
-    const users = await UserModel.find();
+    // Load and save only the rows with an empty photoURL, not the whole table
+    const users = await UserModel.find({ where: { photoURL: '' } });
     users.forEach((user) => {
-      if (user.photoURL === '') {
-        user.photoURL = null;
-        countOfChanged += 1;
-      }
+      user.photoURL = null;
     });
 
     await UserModel.save(users);
 
-    console.log(`Updated names for ${countOfChanged} users`);
+    console.log(`Updated photo URLs for ${users.length} users`);
   }
 }

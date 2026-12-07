@@ -1,9 +1,13 @@
 import { API } from "@koh/api-client";
 import { ERROR_MESSAGES, OpenQuestionStatus } from "@koh/common";
-import { notification } from "antd";
 import { QuestionStatusKeys, Role } from "@koh/common";
-import { Tooltip } from "antd";
-import React, { ReactElement, useState } from "react";
+import React, { ReactElement, ReactNode, useState } from "react";
+import { toast } from "sonner";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import styled from "styled-components";
 import { useCourse } from "../../../hooks/useCourse";
 import { useProfile } from "../../../hooks/useProfile";
@@ -37,16 +41,12 @@ async function onHelpQuestion(questionId: number): Promise<void> {
       e.response?.data?.message ===
         ERROR_MESSAGES.questionController.updateQuestion.otherTAHelping
     ) {
-      notification.open({
-        message: "Another TA is currently helping the student",
+      // Was an antd error notification, shown for 3 seconds
+      toast.error("Another TA is currently helping the student", {
         description:
           "This happens when another TA clicks help at the exact same time",
-        type: "error",
-        duration: 3,
+        duration: 3000,
         className: "hide-in-percy",
-        style: {
-          width: 450,
-        },
       });
     }
   }
@@ -72,12 +72,35 @@ const HelpNextButton = styled(QueueInfoColumnButton)`
 `;
 
 const EditQueueButton = styled(QueueInfoColumnButton)`
-  color: #212934;
+  color: var(--oh-heading);
 `;
 
 const MiddleSpacer = styled.div`
   margin-left: 20px;
 `;
+
+// Like antd's Tooltip with title={false}: no tooltip when there's nothing to
+// say. The block span gets the hover even while the full-width button inside
+// is disabled.
+function OptionalTooltip({
+  tooltip,
+  children,
+}: {
+  tooltip: ReactNode;
+  children: ReactElement;
+}): ReactElement {
+  if (!tooltip) {
+    return children;
+  }
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="block">{children}</span>
+      </TooltipTrigger>
+      <TooltipContent>{tooltip}</TooltipContent>
+    </Tooltip>
+  );
+}
 
 interface TAQueueProps {
   qid: number;
@@ -142,8 +165,10 @@ export default function TAQueue({ qid, courseId }: TAQueueProps): ReactElement {
                 >
                   Edit Queue Details
                 </EditQueueButton>
-                <Tooltip
-                  title={!isCheckedIn && "You must check in to help students!"}
+                <OptionalTooltip
+                  tooltip={
+                    !isCheckedIn && "You must check in to help students!"
+                  }
                 >
                   <HelpNextButton
                     onClick={helpNext}
@@ -152,11 +177,11 @@ export default function TAQueue({ qid, courseId }: TAQueueProps): ReactElement {
                   >
                     Help Next
                   </HelpNextButton>
-                </Tooltip>
+                </OptionalTooltip>
 
                 <div style={{ marginBottom: "12px" }}>
-                  <Tooltip
-                    title={
+                  <OptionalTooltip
+                    tooltip={
                       queue.isDisabled && "Cannot check into a disabled queue!"
                     }
                   >
@@ -172,7 +197,7 @@ export default function TAQueue({ qid, courseId }: TAQueueProps): ReactElement {
                       state={isCheckedIn ? "CheckedIn" : "CheckedOut"}
                       block
                     />
-                  </Tooltip>
+                  </OptionalTooltip>
                 </div>
               </>
             }

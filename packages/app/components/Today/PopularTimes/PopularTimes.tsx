@@ -1,19 +1,27 @@
-import {
-  ClockCircleOutlined,
-  DownOutlined,
-  HourglassOutlined,
-  LeftOutlined,
-  RightOutlined,
-} from "@ant-design/icons";
 import { Heatmap } from "@koh/common";
 import { ParentSize } from "@visx/responsive";
-import { Dropdown, Menu } from "antd";
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Hourglass,
+} from "lucide-react";
 import { chunk, uniq, mean, sortBy } from "lodash";
 import React, { ReactElement, useState } from "react";
 import styled from "styled-components";
 import { formatWaitTime } from "../../../utils/TimeUtil";
 import { formatDateHour } from "./FormatDateHour";
 import TimeGraph from "./TimeGraph";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+
+// antd icons were 1em tall and sat a little below the text's middle
+const inlineIcon = "inline size-[1em] align-[-0.125em]";
 
 const TitleRow = styled.div`
   display: flex;
@@ -24,7 +32,7 @@ const WeekdayDropdown = styled.h2`
   display: flex;
   align-items: center;
   margin-left: 8px;
-  color: #1890ff;
+  color: var(--oh-link);
   cursor: pointer;
 `;
 
@@ -47,7 +55,7 @@ const GraphArrowButtons = styled.div`
 
 const GraphNotes = styled.h4`
   font-size: 14px;
-  color: #111;
+  color: var(--oh-text-ink);
   padding-left: 40px;
 `;
 
@@ -139,29 +147,34 @@ export default function PopularTimes({ heatmap }: HeatmapProps): ReactElement {
     <div className="hide-in-percy">
       <TitleRow>
         <h2>Wait Times on</h2>
-        <Dropdown
-          trigger={["click"]}
-          overlay={
-            <Menu>
-              {DAYS_OF_WEEK.map((dayName, i) => (
-                <Menu.Item key={dayName}>
-                  <a onClick={() => setCurrentDayOfWeek(i)}>{dayName}</a>
-                </Menu.Item>
-              ))}
-            </Menu>
-          }
-        >
-          <WeekdayDropdown>
-            {DAYS_OF_WEEK[currentDayOfWeek]}
-            <DownOutlined />
-          </WeekdayDropdown>
-        </Dropdown>
+        {/* Was an antd click Dropdown with a Menu of the 7 days */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <WeekdayDropdown>
+              {DAYS_OF_WEEK[currentDayOfWeek]}
+              {/* antd made a dropdown's down arrow 10px */}
+              <ChevronDown className="size-2.5 shrink-0" aria-hidden />
+            </WeekdayDropdown>
+          </DropdownMenuTrigger>
+          {/* antd's menu: 99px wide, 4px top/bottom padding, 32px rows */}
+          <DropdownMenuContent align="start" className="min-w-[99px] px-0 py-1">
+            {DAYS_OF_WEEK.map((dayName, i) => (
+              <DropdownMenuItem
+                key={dayName}
+                className="cursor-pointer rounded-none px-3 py-[5px] leading-[22px]"
+                onSelect={() => setCurrentDayOfWeek(i)}
+              >
+                {dayName}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </TitleRow>
       <GraphWithArrow>
         <GraphArrowButtons
           onClick={() => setCurrentDayOfWeek((7 + currentDayOfWeek - 1) % 7)}
         >
-          <LeftOutlined />
+          <ChevronLeft className={inlineIcon} aria-label="Previous day" />
         </GraphArrowButtons>
         <GraphContainer>
           <ParentSize>
@@ -182,12 +195,13 @@ export default function PopularTimes({ heatmap }: HeatmapProps): ReactElement {
         <GraphArrowButtons
           onClick={() => setCurrentDayOfWeek((currentDayOfWeek + 1) % 7)}
         >
-          <RightOutlined />
+          <ChevronRight className={inlineIcon} aria-label="Next day" />
         </GraphArrowButtons>
       </GraphWithArrow>
       {dailyAvgWaitTimes[currentDayOfWeek] >= 0 && (
         <GraphNotes>
-          <ClockCircleOutlined /> {DAYS_OF_WEEK[currentDayOfWeek]}s have{" "}
+          <Clock className={inlineIcon} aria-hidden />{" "}
+          {DAYS_OF_WEEK[currentDayOfWeek]}s have{" "}
           <strong>
             {generateBusyText(currentDayOfWeek, dailyAvgWaitTimes)}
           </strong>{" "}
@@ -197,8 +211,8 @@ export default function PopularTimes({ heatmap }: HeatmapProps): ReactElement {
       {new Date().getDay() === currentDayOfWeek &&
         heatmap[currentDayOfWeek * 24 + new Date().getHours()] >= 0 && (
           <GraphNotes>
-            <HourglassOutlined /> At {formatDateHour(new Date().getHours())},
-            people generally wait{" "}
+            <Hourglass className={inlineIcon} aria-hidden /> At{" "}
+            {formatDateHour(new Date().getHours())}, people generally wait{" "}
             <strong>
               {formatWaitTime(
                 heatmap[currentDayOfWeek * 24 + new Date().getHours()]

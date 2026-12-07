@@ -1,7 +1,7 @@
-import { HourglassOutlined, QuestionOutlined } from "@ant-design/icons";
 import { OpenQuestionStatus, Question } from "@koh/common";
-import { Badge, Checkbox } from "antd";
+import { CircleQuestionMark, Hourglass } from "lucide-react";
 import React, { ReactElement } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
 import styled from "styled-components";
 import { getWaitTime } from "../../../utils/TimeUtil";
 import { KOHAvatar } from "../../common/SelfAvatar";
@@ -15,16 +15,15 @@ export const Container = styled.div<{ selected: boolean }>`
 
   padding-top: 16px;
   padding-bottom: 12px;
-  border-bottom: 1px solid #cfd6de;
-  background: ${({ selected }) => (selected ? "#EFF8FF" : "white")};
+  border-bottom: 1px solid var(--oh-border-gray);
+  background: ${({ selected }) =>
+    selected ? "var(--oh-surface-selected)" : "var(--oh-surface)"};
 
   cursor: pointer;
   &:hover {
-    background: ${({ selected }) => (selected ? "#EFF8FF" : "#ECF0F3")};
+    background: ${({ selected }) =>
+      selected ? "var(--oh-surface-selected)" : "var(--oh-surface-row-hover)"};
   }
-`;
-const StyledCheckbox = styled(Checkbox)`
-  margin-left: 8px;
 `;
 const BodyContainer = styled.div`
   display: flex;
@@ -37,11 +36,11 @@ const AvatarContainer = styled.div`
 const QuestionInfoContainer = styled.div``;
 
 const Name = styled.div`
-  color: #212934;
+  color: var(--oh-heading);
 `;
 const QuestionText = styled.div`
   padding-right: 8px;
-  color: #595959;
+  color: var(--oh-text-gray);
 `;
 
 export default function TAQueueListItem({
@@ -61,10 +60,16 @@ export default function TAQueueListItem({
 
   const buildMetaInfo = (): [ReactElement, string][] => {
     const metaInfo: [ReactElement, string][] = [
-      [<HourglassOutlined key="h" />, getWaitTime(question)],
+      [
+        <Hourglass key="h" className="size-3.5" aria-hidden />,
+        getWaitTime(question),
+      ],
     ];
     if (!isDrafting) {
-      metaInfo.push([<QuestionOutlined key="q" />, question.questionType]);
+      metaInfo.push([
+        <CircleQuestionMark key="q" className="size-3.5" aria-hidden />,
+        question.questionType,
+      ]);
     }
     return metaInfo;
   };
@@ -74,21 +79,26 @@ export default function TAQueueListItem({
       data-cy={`queue-list-item-${question.id}`}
       onClick={onClick}
     >
-      {showCheckbox && <StyledCheckbox checked={selected} />}
+      {/* Shows the selection; the row's onClick does the selecting */}
+      {showCheckbox && (
+        <Checkbox checked={selected} className="ml-2" tabIndex={-1} />
+      )}
       <BodyContainer>
         <AvatarContainer>
-          <Badge
-            // 0 is not displayed, hide if no index
-            count={index ? `#${index}` : 0}
-            style={{ backgroundColor: "#3684c6" }}
-            offset={[-40, 0]}
-          >
+          {/* Was antd <Badge count offset={[-40, 0]}>: the place number,
+              centered on the avatar's top-left corner */}
+          <span className="relative inline-block leading-none">
             <KOHAvatar
               size={40}
               name={question.creator.name}
               photoURL={question.creator.photoURL}
             />
-          </Badge>
+            {index ? (
+              <span className="absolute right-10 top-0 z-[1] h-5 min-w-5 -translate-y-1/2 translate-x-1/2 whitespace-nowrap rounded-[10px] bg-[#3684c6] px-2 text-center text-xs font-normal leading-5 text-white shadow-[0_0_0_1px_var(--oh-surface)]">
+                #{index}
+              </span>
+            ) : null}
+          </span>
         </AvatarContainer>
         <QuestionInfoContainer>
           <Name>{question.creator.name}</Name>
@@ -116,7 +126,7 @@ const RowContainer = styled.div`
   margin-top: 8px;
   display: flex;
   align-items: center;
-  color: #8895a6;
+  color: var(--oh-text-slate);
 `;
 const Divider = styled.div`
   margin-left: 12px;

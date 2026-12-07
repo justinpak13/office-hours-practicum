@@ -9,7 +9,7 @@ const QuestionCardBox = styled.div`
   align-items: center;
   margin: 12px;
   padding: 16px;
-  background: #ecf0f3;
+  background: var(--oh-surface-row-hover);
 `;
 const StillDrafting = styled.div`
   margin: 12px 30px;
@@ -18,7 +18,7 @@ const StillDrafting = styled.div`
 `;
 const QuestionHeader = styled.div`
   font-size: 18px;
-  color: #595959;
+  color: var(--oh-text-gray);
   margin-bottom: 20px;
 `;
 const QuestionAsker = styled(QuestionHeader)`
@@ -27,12 +27,12 @@ const QuestionAsker = styled(QuestionHeader)`
 `;
 const QuestionDetails = styled.div`
   font-size: 14px;
-  color: #595959;
+  color: var(--oh-text-gray);
   margin-bottom: 20px;
 `;
 const QuestionTypePill = styled.span`
-  color: #264359;
-  background: #abd4f3;
+  color: var(--oh-tag-text);
+  background: var(--oh-tag-bg);
   padding: 3px 8px;
   border-radius: 4px;
 `;

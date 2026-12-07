@@ -2,7 +2,7 @@ import { ListQuestionsResponse, QuestionStatusKeys, Role } from '@koh/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { mapValues, zip } from 'lodash';
 import { QuestionModel } from 'question/question.entity';
-import { Connection } from 'typeorm';
+import { DataSource } from 'typeorm';
 import {
   QuestionFactory,
   QuestionGroupFactory,
@@ -17,20 +17,21 @@ import { AlertsService } from '../alerts/alerts.service';
 describe('QueueService', () => {
   let service: QueueService;
 
-  let conn: Connection;
+  let conn: DataSource;
+  let module: TestingModule;
 
   beforeAll(async () => {
-    const module: TestingModule = await Test.createTestingModule({
+    module = await Test.createTestingModule({
       imports: [TestTypeOrmModule, TestConfigModule],
       providers: [QueueService, AlertsService],
     }).compile();
 
     service = module.get<QueueService>(QueueService);
-    conn = module.get<Connection>(Connection);
+    conn = module.get<DataSource>(DataSource);
   });
 
   afterAll(async () => {
-    await conn.close();
+    await conn.destroy();
   });
 
   beforeEach(async () => {
@@ -48,7 +49,9 @@ describe('QueueService', () => {
     for (const [status, question] of zip(allStatuses, questions)) {
       question.status = status;
     }
-    await QuestionModel.save(questions);
+    for (const question of questions) {
+      await question.save();
+    }
     return questions;
   }
 
@@ -183,7 +186,7 @@ describe('QueueService', () => {
         groups: [],
       };
       let lqr = await personalize(blank, user.id, Role.STUDENT);
-      expect(lqr.yourQuestion).toEqual(undefined);
+      expect(lqr.yourQuestion).toBeFalsy();
 
       // Create a question in this queue
       const question = await QuestionFactory.create({
@@ -195,13 +198,16 @@ describe('QueueService', () => {
     });
 
     it('hides details of other students', async () => {
+      // fixed emails keep the snapshot stable (factory emails are sequenced)
       const ours = await QuestionFactory.create({
         queue,
+        creator: await UserFactory.create({ email: 'user@neu.edu' }),
         createdAt: new Date('2020-11-02T12:00:00.000Z'),
         text: 'help us',
       });
       await QuestionFactory.create({
         queue,
+        creator: await UserFactory.create({ email: 'other@neu.edu' }),
         createdAt: new Date('2020-11-02T12:00:00.000Z'),
         text: 'help someone else',
       });

@@ -1,33 +1,14 @@
-import { getEnv, isProd } from '@koh/common';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { isProd } from '@koh/common';
 import { NestFactory } from '@nestjs/core';
-import { RewriteFrames } from '@sentry/integrations';
-import * as Sentry from '@sentry/node';
-import * as Tracing from '@sentry/tracing';
-import * as cookieParser from 'cookie-parser';
-import { json, urlencoded } from 'express';
 import * as morgan from 'morgan';
 import { AppModule } from './app.module';
-import { StripUndefinedPipe } from './stripUndefined.pipe';
+import { addGlobalsToApp } from './app-globals';
 
 // eslint-disable-next-line @typescript-eslint/explicit-module-boundary-types
 export async function bootstrap(hot: any): Promise<void> {
   const app = await NestFactory.create(AppModule, {
     logger: ['error', 'warn', 'log', 'debug', 'verbose'],
-    bodyParser: false,
   });
-  // Replaces Nest's default parsers so the raw body is kept for signature verification
-  app.use(
-    json({
-      verify: (req, res, buf) => {
-        (req as any).rawBody = buf;
-      },
-    }),
-  );
-  app.use(urlencoded({ extended: true }));
-  if (process.env.NODE_ENV === 'production') {
-    setupAPM(app);
-  }
   app.enableShutdownHooks(); // So we can clean up SSE.
 
   if (isProd()) {
@@ -47,38 +28,4 @@ export async function bootstrap(hot: any): Promise<void> {
     hot.accept();
     hot.dispose(() => app.close());
   }
-}
-
-function setupAPM(app: INestApplication): void {
-  Sentry.init({
-    dsn: process.env.SENTRY_APM_DSN,
-    tracesSampleRate: 0.2,
-    integrations: [
-      // enable HTTP calls tracing
-      new Sentry.Integrations.Http({ tracing: true }),
-      new Tracing.Integrations.Postgres(),
-      new Tracing.Integrations.Express({
-        app: app.getHttpAdapter().getInstance(),
-      }),
-      new RewriteFrames(),
-    ],
-    // Service Version is the git hash, added by Webpack at build time.
-    release: process.env.SERVICE_VERSION,
-    environment: getEnv(),
-  });
-  app.use(Sentry.Handlers.requestHandler());
-  app.use(Sentry.Handlers.tracingHandler());
-}
-
-// Global settings that should be true in prod and in integration tests
-export function addGlobalsToApp(app: INestApplication): void {
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-    }),
-  );
-  app.useGlobalPipes(new StripUndefinedPipe());
-  app.use(cookieParser());
 }

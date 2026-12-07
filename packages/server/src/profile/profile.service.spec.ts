@@ -1,6 +1,6 @@
 import { TestingModule, Test } from '@nestjs/testing';
 import { LoginCourseService } from '../login/login-course.service';
-import { Connection } from 'typeorm';
+import { DataSource } from 'typeorm';
 import {
   UserFactory,
   CourseFactory,
@@ -15,7 +15,7 @@ import { UserModel } from './user.entity';
 describe('ProfileService', () => {
   let service: ProfileService;
 
-  let conn: Connection;
+  let conn: DataSource;
 
   beforeAll(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -24,11 +24,11 @@ describe('ProfileService', () => {
     }).compile();
 
     service = module.get<ProfileService>(ProfileService);
-    conn = module.get<Connection>(Connection);
+    conn = module.get<DataSource>(DataSource);
   });
 
   afterAll(async () => {
-    await conn.close();
+    await conn.destroy();
   });
 
   beforeEach(async () => {
@@ -98,6 +98,17 @@ describe('ProfileService', () => {
     it('returns no pending courses if a prof has already registered', async () => {
       const resp = await service.getPendingCourses(prof2.id);
       expect(resp).toEqual([]);
+    });
+
+    it('skips a section group with an invalid semester code instead of failing', async () => {
+      const prof = await UserFactory.create();
+      const good = { name: 'OOD', crns: [798], semester: '202110' };
+      await ProfSectionGroupsFactory.create({
+        prof,
+        sectionGroups: [{ name: 'Bad', crns: [999], semester: '202120' }, good],
+      });
+      expect(await service.getPendingCourses(prof.id)).toEqual([good]);
+      expect(await service.hasUnregisteredCourses(prof.id)).toBe(true);
     });
 
     describe('handles section group payloads with multiple semesters (summer semesters)', () => {
